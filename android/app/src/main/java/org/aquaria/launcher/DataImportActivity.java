@@ -31,7 +31,7 @@ public final class DataImportActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         File gameData = new File(getFilesDir(), "data");
-        if (gameData.isDirectory() && new File(gameData, "init.lua").isFile()) {
+        if (gameData.isDirectory() && hasChildren(gameData)) {
             launchGame();
             return;
         }
@@ -119,8 +119,8 @@ public final class DataImportActivity extends Activity {
                 // Downloads, the archive itself, or unrelated files beside the game.
                 copyDirectory(treeUri, dataId, staging);
 
-                if (!new File(staging, "init.lua").isFile()) {
-                    throw new Exception("В найденной папке data нет init.lua. Возможно, выбрана не та версия или не та папка игры.");
+                if (!hasChildren(staging)) {
+                    throw new Exception("Папка data оказалась пустой. Возможно, выбрана не та папка игры.");
                 }
 
                 File destination = new File(getFilesDir(), "data");
@@ -233,6 +233,11 @@ public final class DataImportActivity extends Activity {
                 output.write(buffer, 0, count);
             }
         }
+    }
+
+    private boolean hasChildren(File directory) {
+        File[] children = directory.listFiles();
+        return children != null && children.length > 0;
     }
 
     private void deleteRecursively(File file) {

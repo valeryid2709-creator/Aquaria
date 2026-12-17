@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: aquaria-android-${{ github.ref }}
-  cancel-in-progress: true
+  group: aquaria-android-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   build:

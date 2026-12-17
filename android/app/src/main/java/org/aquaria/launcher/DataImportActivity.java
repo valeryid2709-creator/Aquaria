@@ -8,7 +8,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -25,13 +24,14 @@ import java.util.List;
 
 public final class DataImportActivity extends Activity {
     private static final int REQUEST_GAME_FOLDER = 4102;
+    private static final int MAX_SEARCH_DEPTH = 2;
     private TextView status;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         File gameData = new File(getFilesDir(), "data");
-        if (gameData.isDirectory()) {
+        if (gameData.isDirectory() && new File(gameData, "init.lua").isFile()) {
             launchGame();
             return;
         }
@@ -52,7 +52,7 @@ public final class DataImportActivity extends Activity {
         layout.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         status = new TextView(this);
-        status.setText("Для запуска нужны игровые файлы из вашей копии Aquaria. Нажмите кнопку и выберите папку игры, внутри которой находится папка data. Файлы будут скопированы во внутреннюю память приложения.");
+        status.setText("Выберите папку Aquaria или папку, внутри которой находится папка игры. Лаунчер скопирует только игровые файлы из data, не трогая остальные папки и архивы.");
         status.setTextSize(16);
         status.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(-1, -2);
@@ -96,28 +96,41 @@ public final class DataImportActivity extends Activity {
             getContentResolver().takePersistableUriPermission(
                     treeUri, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch (Exception ignored) {
-            // The import itself only needs the temporary read grant.
+            // The temporary read grant is sufficient for this import.
         }
 
         ProgressDialog progress = new ProgressDialog(this);
-        progress.setMessage("Копирование файлов Aquaria…");
+        progress.setMessage("Поиск папки data и копирование игровых файлов…");
         progress.setCancelable(false);
         progress.show();
 
         new Thread(() -> {
             String error = null;
+            File staging = new File(getFilesDir(), "data.importing");
             try {
-                String rootId = findGameRoot(treeUri,
-                        DocumentsContract.getTreeDocumentId(treeUri), 2);
-                if (rootId == null) {
-                    throw new Exception("В выбранной папке не найдена папка data. Выберите папку Aquaria, а не папку загрузок или архив.");
+                deleteRecursively(staging);
+                String dataId = findDataFolder(treeUri,
+                        DocumentsContract.getTreeDocumentId(treeUri), MAX_SEARCH_DEPTH);
+                if (dataId == null) {
+                    throw new Exception("Папка data не найдена. Выберите распакованную папку Aquaria, а не сам архив.");
                 }
-                copyDirectory(treeUri, rootId, getFilesDir());
-                if (!new File(getFilesDir(), "data").isDirectory()) {
-                    throw new Exception("Копирование завершилось, но папка data не появилась. Проверьте исходные файлы игры.");
+
+                // Copy only the actual game data. Never copy the selected parent folder,
+                // Downloads, the archive itself, or unrelated files beside the game.
+                copyDirectory(treeUri, dataId, staging);
+
+                if (!new File(staging, "init.lua").isFile()) {
+                    throw new Exception("В найденной папке data нет init.lua. Возможно, выбрана не та версия или не та папка игры.");
+                }
+
+                File destination = new File(getFilesDir(), "data");
+                deleteRecursively(destination);
+                if (!staging.renameTo(destination)) {
+                    throw new Exception("Не удалось завершить установку игровых файлов во внутреннюю память.");
                 }
             } catch (Exception e) {
                 error = e.getMessage() == null ? e.toString() : e.getMessage();
+                deleteRecursively(staging);
             }
 
             final String resultError = error;
@@ -125,7 +138,7 @@ public final class DataImportActivity extends Activity {
                 progress.dismiss();
                 if (resultError != null) {
                     status.setText("Не удалось импортировать игру:\n" + resultError
-                            + "\n\nПопробуйте выбрать папку Aquaria, содержащую data.");
+                            + "\n\nПроверьте, что архив полностью распакован и внутри data находятся файлы игры.");
                 } else {
                     launchGame();
                 }
@@ -133,32 +146,26 @@ public final class DataImportActivity extends Activity {
         }, "AquariaDataImport").start();
     }
 
-    private String findGameRoot(Uri treeUri, String documentId, int depth) throws Exception {
-        if (hasDataFolder(treeUri, documentId)) {
-            return documentId;
+    private String findDataFolder(Uri treeUri, String documentId, int depth) throws Exception {
+        List<DocumentEntry> children = listChildren(treeUri, documentId);
+        for (DocumentEntry entry : children) {
+            if ("data".equalsIgnoreCase(entry.name)
+                    && DocumentsContract.Document.MIME_TYPE_DIR.equals(entry.mimeType)) {
+                return entry.documentId;
+            }
         }
         if (depth <= 0) {
             return null;
         }
-        for (DocumentEntry entry : listChildren(treeUri, documentId)) {
+        for (DocumentEntry entry : children) {
             if (DocumentsContract.Document.MIME_TYPE_DIR.equals(entry.mimeType)) {
-                String found = findGameRoot(treeUri, entry.documentId, depth - 1);
+                String found = findDataFolder(treeUri, entry.documentId, depth - 1);
                 if (found != null) {
                     return found;
                 }
             }
         }
         return null;
-    }
-
-    private boolean hasDataFolder(Uri treeUri, String documentId) throws Exception {
-        for (DocumentEntry entry : listChildren(treeUri, documentId)) {
-            if ("data".equalsIgnoreCase(entry.name)
-                    && DocumentsContract.Document.MIME_TYPE_DIR.equals(entry.mimeType)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private List<DocumentEntry> listChildren(Uri treeUri, String documentId) throws Exception {
@@ -214,18 +221,34 @@ public final class DataImportActivity extends Activity {
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
             throw new Exception("Не удалось создать папку для файла " + destination.getName());
         }
-        try (InputStream input = new BufferedInputStream(
-                     getContentResolver().openInputStream(sourceUri));
+        InputStream rawInput = getContentResolver().openInputStream(sourceUri);
+        if (rawInput == null) {
+            throw new Exception("Не удалось открыть файл " + destination.getName());
+        }
+        try (InputStream input = new BufferedInputStream(rawInput);
              OutputStream output = new FileOutputStream(destination)) {
-            if (input == null) {
-                throw new Exception("Не удалось открыть файл " + destination.getName());
-            }
             byte[] buffer = new byte[64 * 1024];
             int count;
             while ((count = input.read(buffer)) != -1) {
                 output.write(buffer, 0, count);
             }
         }
+    }
+
+    private void deleteRecursively(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    deleteRecursively(child);
+                }
+            }
+        }
+        // Best effort cleanup; a failed delete will be reported when staging is reused.
+        file.delete();
     }
 
     private void launchGame() {

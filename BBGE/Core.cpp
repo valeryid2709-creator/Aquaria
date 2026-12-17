@@ -49,12 +49,25 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 	#ifdef BBGE_BUILD_SDL2
 	static SDL_Window *gScreen=0;
 	static SDL_GLContext gGLctx=0;
+	#ifdef __ANDROID__
+	static void aquariaGetMainFramebufferSize(int *width, int *height)
+	{
+		if (gScreen)
+			SDL_GL_GetDrawableSize(gScreen, width, height);
+		else
+			*width = *height = 0;
+	}
+	#endif
 	#else
 	static SDL_Surface *gScreen=0;
 	#endif
 
 	bool ignoreNextMouse=false;
 	Vector unchange;
+#endif
+
+#ifdef __ANDROID__
+#include "gl4esinit.h"
 #endif
 
 #ifdef BBGE_BUILD_VFS
@@ -1994,6 +2007,12 @@ bool Core::initGraphicsLibrary(int width, int height, bool fullscreen, int vsync
 			SDL_Quit();
 			exit(0);
 		}
+#ifdef __ANDROID__
+		// Initialize the compatibility layer only after SDL has created GLES.
+		set_getprocaddress(SDL_GL_GetProcAddress);
+		set_getmainfbsize(aquariaGetMainFramebufferSize);
+		initialize_gl4es();
+#endif
 #else
 		Uint32 flags = 0;
 		flags = SDL_OPENGL;

@@ -39,7 +39,11 @@ jobs:
       - name: Fetch pinned SDL2 Android Java support
         run: |
           git clone https://github.com/libsdl-org/SDL.git ExternalLibs/SDL2-android
-          git -C ExternalLibs/SDL2-android checkout fa24d868ac2f8fd558e4e914c9863411245db8fd
+          git -C ExternalLibs/SDL2-android checkout fa24d868ac2f8fd5584e914c9863411245db8fd
+
+      - name: Prepare stable debug signing key
+        run: |
+          base64 --decode .github/aquaria-debug.keystore.b64 > android/aquaria-debug.keystore
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4

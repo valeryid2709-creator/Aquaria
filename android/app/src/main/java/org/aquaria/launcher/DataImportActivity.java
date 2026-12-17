@@ -100,7 +100,12 @@ public final class DataImportActivity extends Activity {
         }
 
         ProgressDialog progress = new ProgressDialog(this);
-        progress.setMessage("Поиск папки data и копирование игровых файлов…");
+        progress.setTitle("Установка Aquaria");
+        progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        progress.setMax(100);
+        progress.setProgress(0);
+        progress.setMessage("Поиск папки data… 0%");
+        progress.setIndeterminate(false);
         progress.setCancelable(false);
         progress.show();
 
@@ -115,19 +120,29 @@ public final class DataImportActivity extends Activity {
                     throw new Exception("Папка data не найдена. Выберите распакованную папку Aquaria, а не сам архив.");
                 }
 
-                // Copy only the actual game data. Never copy the selected parent folder,
-                // Downloads, the archive itself, or unrelated files beside the game.
-                copyDirectory(treeUri, dataId, staging);
+                // Calculate the total first so the percentage reflects real copy progress.
+                CopyStats stats = calculateStats(treeUri, dataId);
+                if (stats.totalFiles == 0) {
+                    throw new Exception("В папке data не найдено файлов игры.");
+                }
+                int[] lastPercent = new int[] { -1 };
+                publishProgress(progress, 0, lastPercent);
+
+                // Copy only the actual game data, not the selected parent or sibling files.
+                copyDirectory(treeUri, dataId, staging, stats,
+                        new long[] { 0 }, new long[] { 0 }, lastPercent, progress);
 
                 if (!hasChildren(staging)) {
                     throw new Exception("Папка data оказалась пустой. Возможно, выбрана не та папка игры.");
                 }
 
+                publishProgress(progress, 99, lastPercent);
                 File destination = new File(getFilesDir(), "data");
                 deleteRecursively(destination);
                 if (!staging.renameTo(destination)) {
                     throw new Exception("Не удалось завершить установку игровых файлов во внутреннюю память.");
                 }
+                publishProgress(progress, 100, lastPercent);
             } catch (Exception e) {
                 error = e.getMessage() == null ? e.toString() : e.getMessage();
                 deleteRecursively(staging);
@@ -174,7 +189,8 @@ public final class DataImportActivity extends Activity {
         String[] columns = {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE
         };
         try (Cursor cursor = getContentResolver().query(childrenUri, columns, null, null, null)) {
             if (cursor == null) {
@@ -186,37 +202,61 @@ public final class DataImportActivity extends Activity {
                     DocumentsContract.Document.COLUMN_DISPLAY_NAME);
             int mimeColumn = cursor.getColumnIndexOrThrow(
                     DocumentsContract.Document.COLUMN_MIME_TYPE);
+            int sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
             while (cursor.moveToNext()) {
+                long size = sizeColumn < 0 || cursor.isNull(sizeColumn)
+                        ? -1 : cursor.getLong(sizeColumn);
                 entries.add(new DocumentEntry(
                         cursor.getString(idColumn),
                         cursor.getString(nameColumn),
-                        cursor.getString(mimeColumn)));
+                        cursor.getString(mimeColumn),
+                        size));
             }
         }
         return entries;
     }
 
-    private void copyDirectory(Uri treeUri, String documentId, File target) throws Exception {
+    private CopyStats calculateStats(Uri treeUri, String documentId) throws Exception {
+        CopyStats stats = new CopyStats();
+        for (DocumentEntry entry : listChildren(treeUri, documentId)) {
+            if (DocumentsContract.Document.MIME_TYPE_DIR.equals(entry.mimeType)) {
+                CopyStats child = calculateStats(treeUri, entry.documentId);
+                stats.totalBytes += child.totalBytes;
+                stats.totalFiles += child.totalFiles;
+                stats.hasUnknownSize |= child.hasUnknownSize;
+            } else {
+                stats.totalFiles++;
+                if (entry.size < 0) stats.hasUnknownSize = true;
+                else stats.totalBytes += entry.size;
+            }
+        }
+        return stats;
+    }
+
+    private void copyDirectory(Uri treeUri, String documentId, File target,
+                               CopyStats stats, long[] copiedBytes, long[] copiedFiles,
+                               int[] lastPercent, ProgressDialog progress) throws Exception {
         if (!target.exists() && !target.mkdirs()) {
             throw new Exception("Не удалось создать папку " + target.getAbsolutePath());
         }
         for (DocumentEntry entry : listChildren(treeUri, documentId)) {
             String safeName = new File(entry.name == null ? "" : entry.name).getName();
-            if (safeName.length() == 0 || ".".equals(safeName) || "..".equals(safeName)) {
-                continue;
-            }
+            if (safeName.length() == 0 || ".".equals(safeName) || "..".equals(safeName)) continue;
             File destination = new File(target, safeName);
-            Uri sourceUri = DocumentsContract.buildDocumentUriUsingTree(
-                    treeUri, entry.documentId);
+            Uri sourceUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, entry.documentId);
             if (DocumentsContract.Document.MIME_TYPE_DIR.equals(entry.mimeType)) {
-                copyDirectory(treeUri, entry.documentId, destination);
+                copyDirectory(treeUri, entry.documentId, destination, stats,
+                        copiedBytes, copiedFiles, lastPercent, progress);
             } else {
-                copyFile(sourceUri, destination);
+                copyFile(sourceUri, destination, stats, copiedBytes, copiedFiles,
+                        lastPercent, progress);
             }
         }
     }
 
-    private void copyFile(Uri sourceUri, File destination) throws Exception {
+    private void copyFile(Uri sourceUri, File destination, CopyStats stats,
+                          long[] copiedBytes, long[] copiedFiles, int[] lastPercent,
+                          ProgressDialog progress) throws Exception {
         File parent = destination.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
             throw new Exception("Не удалось создать папку для файла " + destination.getName());
@@ -231,8 +271,30 @@ public final class DataImportActivity extends Activity {
             int count;
             while ((count = input.read(buffer)) != -1) {
                 output.write(buffer, 0, count);
+                copiedBytes[0] += count;
+                if (!stats.hasUnknownSize && stats.totalBytes > 0) {
+                    int percent = (int) Math.min(99, copiedBytes[0] * 100L / stats.totalBytes);
+                    publishProgress(progress, percent, lastPercent);
+                }
             }
         }
+        copiedFiles[0]++;
+        if (stats.hasUnknownSize || stats.totalBytes <= 0) {
+            int percent = (int) Math.min(99,
+                    copiedFiles[0] * 100L / Math.max(1, stats.totalFiles));
+            publishProgress(progress, percent, lastPercent);
+        }
+    }
+
+    private void publishProgress(ProgressDialog progress, int percent, int[] lastPercent) {
+        if (lastPercent[0] == percent) return;
+        lastPercent[0] = percent;
+        runOnUiThread(() -> {
+            if (!isFinishing() && progress.isShowing()) {
+                progress.setProgress(percent);
+                progress.setMessage("Копирование игровых файлов: " + percent + "%");
+            }
+        });
     }
 
     private boolean hasChildren(File directory) {
@@ -265,11 +327,19 @@ public final class DataImportActivity extends Activity {
         final String documentId;
         final String name;
         final String mimeType;
+        final long size;
 
-        DocumentEntry(String documentId, String name, String mimeType) {
+        DocumentEntry(String documentId, String name, String mimeType, long size) {
             this.documentId = documentId;
             this.name = name;
             this.mimeType = mimeType;
+            this.size = size;
         }
+    }
+
+    private static final class CopyStats {
+        long totalBytes;
+        long totalFiles;
+        boolean hasUnknownSize;
     }
 }

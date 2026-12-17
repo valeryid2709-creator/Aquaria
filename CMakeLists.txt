@@ -862,7 +862,7 @@ if(ANDROID)
         ${BBGE_SRCS}
         ${OPTIONAL_SRCS}
         ${sdl2_SOURCE_DIR}/src/main/android/SDL_android_main.c)
-    target_link_libraries(main ${OPTIONAL_LIBS} SDL2 SDL2main OpenAL GL GLESv2 EGL android log m ${CMAKE_DL_LIBS})
+    target_link_libraries(main ${OPTIONAL_LIBS} SDL2 OpenAL GL GLESv2 EGL android log m ${CMAKE_DL_LIBS})
     target_include_directories(main PRIVATE ${gl4es_SOURCE_DIR}/include)
 else()
     ADD_EXECUTABLE(aquaria ${EXETYPE}

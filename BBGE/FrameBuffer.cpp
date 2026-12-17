@@ -21,6 +21,30 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "FrameBuffer.h"
 #include "Core.h"
 
+// Android's GL4ES exports the EXT entry points itself. Keep BBGE's
+// SDL-loaded function-pointer variables under private names to avoid
+// colliding with GL4ES's exported C symbols at link time.
+#ifdef __ANDROID__
+#define glIsRenderbufferEXT aquaria_glIsRenderbufferEXT
+#define glBindRenderbufferEXT aquaria_glBindRenderbufferEXT
+#define glDeleteRenderbuffersEXT aquaria_glDeleteRenderbuffersEXT
+#define glGenRenderbuffersEXT aquaria_glGenRenderbuffersEXT
+#define glRenderbufferStorageEXT aquaria_glRenderbufferStorageEXT
+#define glGetRenderbufferParameterivEXT aquaria_glGetRenderbufferParameterivEXT
+#define glIsFramebufferEXT aquaria_glIsFramebufferEXT
+#define glBindFramebufferEXT aquaria_glBindFramebufferEXT
+#define glDeleteFramebuffersEXT aquaria_glDeleteFramebuffersEXT
+#define glGenFramebuffersEXT aquaria_glGenFramebuffersEXT
+#define glCheckFramebufferStatusEXT aquaria_glCheckFramebufferStatusEXT
+#define glFramebufferTexture1DEXT aquaria_glFramebufferTexture1DEXT
+#define glFramebufferTexture2DEXT aquaria_glFramebufferTexture2DEXT
+#define glFramebufferTexture3DEXT aquaria_glFramebufferTexture3DEXT
+#define glFramebufferRenderbufferEXT aquaria_glFramebufferRenderbufferEXT
+#define glGetFramebufferAttachmentParameterivEXT aquaria_glGetFramebufferAttachmentParameterivEXT
+#define glGenerateMipmapEXT aquaria_glGenerateMipmapEXT
+#endif
+
+
 //WARNING: FrameBuffer objects have to have reloadDevice/unloadDevice called manually!
 
 #ifdef BBGE_BUILD_FRAMEBUFFER

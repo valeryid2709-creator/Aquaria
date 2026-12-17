@@ -841,6 +841,18 @@ void cocoaMessageBox(const std::string &title, const std::string &msg);
 
 void messageBox(const std::string& title, const std::string &msg)
 {
+#ifdef __ANDROID__
+    if (msg.empty())
+    {
+        const std::string diagnostic =
+            "Aquaria получила пустое сообщение об ошибке. "
+            "Проверьте, что выбрана полная папка data из распакованной игры. "
+            "Если ошибка повторится, потребуется журнал запуска Android.";
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", diagnostic.c_str());
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), diagnostic.c_str(), NULL);
+        return;
+    }
+#endif
 #ifdef BBGE_BUILD_WINDOWS
     MessageBox (0,msg.c_str(),title.c_str(),MB_OK);
 #elif SDL_VERSION_ATLEAST(2,0,0)

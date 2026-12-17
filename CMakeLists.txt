@@ -1,5 +1,49 @@
-CMAKE_MINIMUM_REQUIRED(VERSION 2.6)
-PROJECT(Aquaria)
+CMAKE_MINIMUM_REQUIRED(VERSION 3.22)
+PROJECT(Aquaria LANGUAGES C CXX)
+
+# Pinned native dependencies for the Android ARM64 build.
+if(ANDROID)
+    include(FetchContent)
+    set(AQUARIA_USE_SDL2 ON CACHE BOOL "" FORCE)
+    set(AQUARIA_INTERNAL_SDL OFF CACHE BOOL "" FORCE)
+    set(AQUARIA_INTERNAL_OPENAL OFF CACHE BOOL "" FORCE)
+
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_TEST OFF CACHE BOOL "" FORCE)
+    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(SDL2
+        GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+        GIT_TAG fa24d868ac2f8fd558e4e914c9863411245db8fd)
+    FetchContent_MakeAvailable(SDL2)
+
+    set(LIBTYPE STATIC CACHE STRING "" FORCE)
+    set(ALSOFT_UTILS OFF CACHE BOOL "" FORCE)
+    set(ALSOFT_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(ALSOFT_TESTS OFF CACHE BOOL "" FORCE)
+    set(ALSOFT_INSTALL OFF CACHE BOOL "" FORCE)
+    set(ALSOFT_BACKEND_OPENSL ON CACHE BOOL "" FORCE)
+    set(ALSOFT_BACKEND_OBOE OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(OpenALSoft
+        GIT_REPOSITORY https://github.com/kcat/openal-soft.git
+        GIT_TAG dc7d7054a5b4f3bec1dc23a42fd616a0847af948)
+    FetchContent_MakeAvailable(OpenALSoft)
+
+    set(STATICLIB ON CACHE BOOL "" FORCE)
+    set(ANDROID ON CACHE BOOL "" FORCE)
+    set(NOX11 ON CACHE BOOL "" FORCE)
+    set(NOEGL ON CACHE BOOL "" FORCE)
+    set(USE_ANDROID_LOG ON CACHE BOOL "" FORCE)
+    set(DEFAULT_ES 2 CACHE STRING "" FORCE)
+    FetchContent_Declare(GL4ES
+        GIT_REPOSITORY https://github.com/ptitSeb/gl4es.git
+        GIT_TAG 806c8089e60c2a266588f2580a4a3d90452c7b6d)
+    FetchContent_GetProperties(GL4ES)
+    if(NOT gl4es_POPULATED)
+        FetchContent_Populate(GL4ES)
+        add_subdirectory(${gl4es_SOURCE_DIR} ${gl4es_BINARY_DIR} EXCLUDE_FROM_ALL)
+    endif()
+endif()
 
 INCLUDE(CheckCCompilerFlag)
 INCLUDE(CheckFunctionExists)
@@ -162,6 +206,11 @@ endif(NOT OGGVORBIS_FOUND)
 ### SDL
 
 OPTION(AQUARIA_INTERNAL_SDL "Always use included SDL library" ${WIN32_TRUE})
+if(ANDROID)
+    set(SDL_FOUND TRUE)
+    set(SDL_INCLUDE_DIR "${sdl2_SOURCE_DIR}/include")
+    set(SDL_LIBRARY SDL2-static)
+else()
 if(NOT AQUARIA_INTERNAL_SDL)
     if(AQUARIA_USE_SDL2)
         set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/Modules/")
@@ -205,10 +254,16 @@ if(NOT SDL_FOUND)
         message(SEND_ERROR "We don't have a prebuilt SDL for this platform.")
     endif(MACOSX)
 endif(NOT SDL_FOUND)
+endif(ANDROID)
 
 ### OpenAL
 
 OPTION(AQUARIA_INTERNAL_OPENAL "Always use included OpenAL library" ${WIN32_TRUE})
+if(ANDROID)
+    set(OPENAL_FOUND TRUE)
+    set(OPENAL_INCLUDE_DIR "${openalsoft_SOURCE_DIR}/include")
+    set(OPENAL_LIBRARY OpenAL)
+else()
 if(NOT AQUARIA_INTERNAL_OPENAL)
     find_package(OpenAL)
 endif(NOT AQUARIA_INTERNAL_OPENAL)
@@ -222,6 +277,7 @@ if (NOT OPENAL_FOUND)
         message(SEND_ERROR "We don't have a prebuilt OpenAL for this platform.")
     endif(WIN32)
 endif (NOT OPENAL_FOUND)
+endif(ANDROID)
 
 ### TinyXML2
 
@@ -306,7 +362,9 @@ ADD_DEFINITIONS(-DBBGE_BUILD_SDL=1)
 ADD_DEFINITIONS(-DBBGE_BUILD_FRAMEBUFFER=1)
 ADD_DEFINITIONS(-DBBGE_BUILD_SHADERS=1)
 ADD_DEFINITIONS(-DBBGE_BUILD_OPENGL=1)
-ADD_DEFINITIONS(-DBBGE_BUILD_OPENGL_DYNAMIC=1)
+if(NOT ANDROID)
+    ADD_DEFINITIONS(-DBBGE_BUILD_OPENGL_DYNAMIC=1)
+endif()
 ADD_DEFINITIONS(-DBBGE_BUILD_FMOD_OPENAL_BRIDGE=1)
 IF(AQUARIA_USE_VFS)
     ADD_DEFINITIONS(-DBBGE_BUILD_VFS=1)
@@ -797,12 +855,22 @@ ELSE(FTGL_FOUND)
    SET(OPTIONAL_SRCS ${OPTIONAL_SRCS} ${FTGL_SRCS})
 ENDIF(FTGL_FOUND)
 
-ADD_EXECUTABLE(aquaria ${EXETYPE}
-    ${AQUARIA_SRCS}
-    ${BBGE_SRCS}
-    ${OPTIONAL_SRCS}
-)
-TARGET_LINK_LIBRARIES(aquaria ${OPTIONAL_LIBS})
+if(ANDROID)
+    add_library(main SHARED
+        ${AQUARIA_SRCS}
+        ${BBGE_SRCS}
+        ${OPTIONAL_SRCS}
+        ${sdl2_SOURCE_DIR}/src/main/android/SDL_android_main.c)
+    target_link_libraries(main ${OPTIONAL_LIBS} SDL2-static SDL2main OpenAL GL GLESv2 EGL android log)
+    target_include_directories(main PRIVATE ${gl4es_SOURCE_DIR}/include)
+else()
+    ADD_EXECUTABLE(aquaria ${EXETYPE}
+        ${AQUARIA_SRCS}
+        ${BBGE_SRCS}
+        ${OPTIONAL_SRCS}
+    )
+    TARGET_LINK_LIBRARIES(aquaria ${OPTIONAL_LIBS})
+endif()
 
 # end of CMakeLists.txt ...
 

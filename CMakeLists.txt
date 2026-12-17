@@ -26,7 +26,7 @@ if(ANDROID)
     set(ALSOFT_BACKEND_OBOE OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(OpenALSoft
         GIT_REPOSITORY https://github.com/kcat/openal-soft.git
-        GIT_TAG dc7d7054a5b4f3bec1dc23a42fd616a0847af948)
+        GIT_TAG d9b5c6e8a99c8ac26b9cfd23623d99bbab07a24f)
     FetchContent_MakeAvailable(OpenALSoft)
 
     set(STATICLIB ON CACHE BOOL "" FORCE)

@@ -5,12 +5,12 @@ plugins {
 android {
     namespace "org.aquaria"
     compileSdk 35
+    ndkVersion "27.2.12479018"
 
     defaultConfig {
         applicationId "org.aquaria"
         minSdk 23
         targetSdk 32
-        ndkVersion "27.2.12479018"
         versionCode 1
         versionName "0.1.0-android"
 

@@ -12,7 +12,7 @@
 #   include <windows.h>
 #   include <io.h>
 #else
-#  ifdef __HAIKU__
+#  if defined(__HAIKU__) || defined(__ANDROID__)
 #    include <dirent.h>
 #  else
 #    include <sys/dir.h>

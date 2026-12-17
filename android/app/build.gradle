@@ -10,6 +10,7 @@ android {
         applicationId "org.aquaria"
         minSdk 23
         targetSdk 32
+        ndkVersion "27.2.12479018"
         versionCode 1
         versionName "0.1.0-android"
 
@@ -39,7 +40,7 @@ android {
     externalNativeBuild {
         cmake {
             path file("../../CMakeLists.txt")
-            version "3.22.1"
+            version "3.28.1"
         }
     }
 

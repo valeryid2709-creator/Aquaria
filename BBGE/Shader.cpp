@@ -22,6 +22,32 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "Shader.h"
 #include "algorithmx.h"
 
+#ifdef __ANDROID__
+// GL4ES provides these ARB entry points; BBGE resolves them dynamically.
+// Rename BBGE's pointer variables so they do not duplicate GL4ES symbols.
+#define glCreateProgramObjectARB aquaria_glCreateProgramObjectARB
+#define glDeleteObjectARB aquaria_glDeleteObjectARB
+#define glUseProgramObjectARB aquaria_glUseProgramObjectARB
+#define glCreateShaderObjectARB aquaria_glCreateShaderObjectARB
+#define glShaderSourceARB aquaria_glShaderSourceARB
+#define glCompileShaderARB aquaria_glCompileShaderARB
+#define glGetObjectParameterivARB aquaria_glGetObjectParameterivARB
+#define glAttachObjectARB aquaria_glAttachObjectARB
+#define glGetInfoLogARB aquaria_glGetInfoLogARB
+#define glLinkProgramARB aquaria_glLinkProgramARB
+#define glGetUniformLocationARB aquaria_glGetUniformLocationARB
+#define glGetActiveUniformARB aquaria_glGetActiveUniformARB
+#define glUniform1fvARB aquaria_glUniform1fvARB
+#define glUniform2fvARB aquaria_glUniform2fvARB
+#define glUniform3fvARB aquaria_glUniform3fvARB
+#define glUniform4fvARB aquaria_glUniform4fvARB
+#define glUniform1ivARB aquaria_glUniform1ivARB
+#define glUniform2ivARB aquaria_glUniform2ivARB
+#define glUniform3ivARB aquaria_glUniform3ivARB
+#define glUniform4ivARB aquaria_glUniform4ivARB
+#endif
+
+
 #ifdef BBGE_BUILD_SHADERS
 	// GL_ARB_shader_objects
 	PFNGLCREATEPROGRAMOBJECTARBPROC  glCreateProgramObjectARB  = NULL;

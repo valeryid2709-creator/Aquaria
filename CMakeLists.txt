@@ -8,8 +8,8 @@ if(ANDROID)
     set(AQUARIA_INTERNAL_SDL OFF CACHE BOOL "" FORCE)
     set(AQUARIA_INTERNAL_OPENAL OFF CACHE BOOL "" FORCE)
 
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_SHARED ON CACHE BOOL "" FORCE)
+    set(SDL_STATIC OFF CACHE BOOL "" FORCE)
     set(SDL_TEST OFF CACHE BOOL "" FORCE)
     set(SDL_TESTS OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(SDL2
@@ -209,7 +209,7 @@ OPTION(AQUARIA_INTERNAL_SDL "Always use included SDL library" ${WIN32_TRUE})
 if(ANDROID)
     set(SDL_FOUND TRUE)
     set(SDL_INCLUDE_DIR "${sdl2_SOURCE_DIR}/include")
-    set(SDL_LIBRARY SDL2-static)
+    set(SDL_LIBRARY SDL2)
 else()
 if(NOT AQUARIA_INTERNAL_SDL)
     if(AQUARIA_USE_SDL2)
@@ -861,7 +861,7 @@ if(ANDROID)
         ${BBGE_SRCS}
         ${OPTIONAL_SRCS}
         ${sdl2_SOURCE_DIR}/src/main/android/SDL_android_main.c)
-    target_link_libraries(main ${OPTIONAL_LIBS} SDL2-static SDL2main OpenAL GL GLESv2 EGL android log)
+    target_link_libraries(main ${OPTIONAL_LIBS} SDL2 SDL2main OpenAL GL GLESv2 EGL android log)
     target_include_directories(main PRIVATE ${gl4es_SOURCE_DIR}/include)
 else()
     ADD_EXECUTABLE(aquaria ${EXETYPE}

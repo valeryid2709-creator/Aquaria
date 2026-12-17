@@ -1,27 +1,22 @@
 # Aquaria for Android (ARM64)
 
-This is the initial native Android build scaffold. It uses:
+This is a native Android ARM64 build of the Aquaria and BBGE C++ sources.
 
-- SDL 2.30.11 for the Android application lifecycle, window and input.
-- OpenAL Soft 1.24.0 for audio.
-- GL4ES for the legacy desktop OpenGL calls used by BBGE, translated to GLES.
-- The existing Aquaria and BBGE C++ sources.
-
-All three dependencies are pinned in the root CMake configuration and fetched
-during the native build. The Android app targets `arm64-v8a` (API 23+).
+- SDL2 handles the Android lifecycle, window, and input.
+- OpenAL Soft provides audio.
+- GL4ES translates the legacy desktop OpenGL calls to OpenGL ES.
+- The APK targets `arm64-v8a` (Android 6.0 / API 23 and newer).
 
 ## Build
 
-The GitHub Actions workflow `.github/workflows/android-arm64.yml` prepares the
-SDL2 Android Java support sources, builds the APK, and uploads the debug APK.
+The GitHub Actions workflow `.github/workflows/android-arm64.yml` builds the APK and uploads it as the `aquaria-android-arm64-debug` artifact.
+
+## First launch and game data
+
+The open-source source repository does not contain Aquaria's commercial artwork, music, voice, or other game data. The launcher therefore asks the user to select the installed Aquaria game folder from their own copy. It looks for a `data` directory and copies the selected game's files into the app's private storage. No commercial assets are included in this repository or APK.
+
+The native engine changes its working directory to SDL's private internal storage before starting the game.
 
 ## Current limitations
 
-This is not yet a playable port. The first goal is to get the native engine
-compiled and packaged. Then the remaining work is to verify GL4ES initialization
-and rendering on a real GLES device, connect the Android audio backend, adapt
-touch controls, and implement import/selection of the user's own Aquaria data.
-
-The source repository does not include commercial game assets. The game data
-license explicitly prohibits redistribution; the Android project therefore
-does not bundle them.
+A successful ARM64 APK build does not by itself prove runtime compatibility on every Android device. Rendering, audio, touch controls, and a complete playthrough still require on-device testing. The current launcher implements the first-run game-data import; touch-specific gameplay controls remain to be completed.

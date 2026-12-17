@@ -68,6 +68,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #ifdef __ANDROID__
 #include "gl4esinit.h"
+#include <SDL_system.h>
 #endif
 
 #ifdef BBGE_BUILD_VFS
@@ -1077,6 +1078,12 @@ void Core::initPlatform(const std::string &filesystem)
 	CFRelease(resourcesURL);
 	debugLog(path);
 	chdir(path);
+#elif defined(__ANDROID__)
+	// Aquaria's game data is imported into SDL's private internal storage.
+	const char *androidStoragePath = SDL_AndroidGetInternalStoragePath();
+	if (androidStoragePath && chdir(androidStoragePath) == 0)
+		return;
+	debugLog("Failed to switch to Android internal storage path");
 #elif defined(BBGE_BUILD_UNIX)
 	if (!filesystem.empty())
 	{

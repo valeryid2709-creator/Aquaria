@@ -39,7 +39,7 @@ jobs:
       - name: Fetch pinned SDL2 Android Java support
         run: |
           git clone https://github.com/libsdl-org/SDL.git ExternalLibs/SDL2-android
-          git -C ExternalLibs/SDL2-android checkout fa24d868ac2f8fd5584e914c9863411245db8fd
+          git -C ExternalLibs/SDL2-android checkout release-2.30.11
 
       - name: Prepare stable debug signing key
         run: |

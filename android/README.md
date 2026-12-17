@@ -3,7 +3,7 @@
 This is the initial native Android build scaffold. It uses:
 
 - SDL 2.30.11 for the Android application lifecycle, window and input.
-- OpenAL Soft 1.24.3 for audio.
+- OpenAL Soft 1.24.0 for audio.
 - GL4ES for the legacy desktop OpenGL calls used by BBGE, translated to GLES.
 - The existing Aquaria and BBGE C++ sources.
 

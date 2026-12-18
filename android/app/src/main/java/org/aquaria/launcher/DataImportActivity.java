@@ -42,7 +42,10 @@ public final class DataImportActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        recoverInterruptedInstall();
+        if (!recoverInterruptedInstall()) {
+            showRecoveryErrorScreen();
+            return;
+        }
         File root = getFilesDir();
         // Older builds copied only data/. Force a full import if sibling game assets are absent.
         if (new File(root, "data").isDirectory()
@@ -356,19 +359,59 @@ public final class DataImportActivity extends Activity {
 
     // Recover a previous install if Android killed the process during the final
     // directory swap. A present destination wins; a missing one is restored.
-    private void recoverInterruptedInstall() {
+    private boolean recoverInterruptedInstall() {
         File destination = getFilesDir();
         File backup = new File(destination, "game.backup");
-        if (!backup.isDirectory()) return;
+        if (!backup.exists()) return true;
+        if (!backup.isDirectory()) {
+            android.util.Log.e("AquariaLauncher", "Recovery backup path is not a directory: " + backup);
+            return false;
+        }
         File[] saved = backup.listFiles();
-        if (saved != null) {
-            for (File old : saved) {
-                File target = new File(destination, old.getName());
-                if (target.exists()) deleteRecursively(old);
-                else old.renameTo(target);
+        if (saved == null) {
+            android.util.Log.e("AquariaLauncher", "Cannot list recovery backup: " + backup);
+            return false;
+        }
+        for (File old : saved) {
+            File target = new File(destination, old.getName());
+            if (target.exists()) {
+                deleteRecursively(old);
+                if (old.exists()) {
+                    android.util.Log.e("AquariaLauncher", "Cannot remove redundant recovery entry: " + old);
+                    return false;
+                }
+            } else if (!old.renameTo(target)) {
+                // Preserve the remaining backup; deleting it here could destroy
+                // the only copy of the user's previously installed game data.
+                android.util.Log.e("AquariaLauncher", "Cannot restore recovery entry: " + old);
+                return false;
             }
         }
         deleteRecursively(backup);
+        return !backup.exists();
+    }
+
+    private void showRecoveryErrorScreen() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        int pad = dp(24);
+        layout.setPadding(pad, pad, pad, pad);
+        TextView message = new TextView(this);
+        message.setText("Не удалось восстановить предыдущую установку Aquaria. Резервная папка сохранена, чтобы не потерять игровые файлы. Освободите место в памяти устройства и повторите восстановление.");
+        message.setTextSize(16);
+        message.setGravity(Gravity.CENTER);
+        layout.addView(message, new LinearLayout.LayoutParams(-1, -2));
+        Button retry = new Button(this);
+        retry.setText("Повторить восстановление");
+        retry.setOnClickListener(v -> {
+            if (recoverInterruptedInstall()) recreate();
+            else message.setText("Восстановление всё ещё не удалось. Резервные файлы сохранены: проверьте свободное место и доступность памяти устройства.");
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(18);
+        layout.addView(retry, params);
+        setContentView(layout);
     }
 
     // Install only after a complete staging copy. Keep old resources until each

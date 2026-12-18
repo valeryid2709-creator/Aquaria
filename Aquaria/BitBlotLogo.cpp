@@ -194,7 +194,9 @@ void BitBlotLogo::applyState()
 		windmill->scale = Vector(0.7, 0.7);
 		for (int i = 0; i < windmill->bones.size(); i++)
 		{
-			windmill->getBoneByIdx(i)->alpha = 0.7;
+			Bone *bone = windmill->getBoneByIdx(i);
+			if (bone)
+				bone->alpha = 0.7;
 		}
 		windmills.push_back(windmill);
 	}

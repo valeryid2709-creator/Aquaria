@@ -11199,8 +11199,37 @@ lua_State *ScriptInterface::createLuaVM()
 		return NULL;
 	}
 	debugLog("ScriptInterface::createLuaVM checkpoint 2: lua_newstate completed");
+	#if defined(__ANDROID__)
+	// Open Lua 5.1 standard libraries one at a time so the Android log identifies
+	// the exact library if an unsupported platform call causes startup to fail.
+	debugLog("Lua Android: opening base library");
+	lua_pushcfunction(state, luaopen_base); lua_pushstring(state, ""); lua_call(state, 1, 0);
+	debugLog("Lua Android: base library opened");
+	debugLog("Lua Android: opening package library");
+	lua_pushcfunction(state, luaopen_package); lua_pushstring(state, LUA_LOADLIBNAME); lua_call(state, 1, 0);
+	debugLog("Lua Android: package library opened");
+	debugLog("Lua Android: opening table library");
+	lua_pushcfunction(state, luaopen_table); lua_pushstring(state, LUA_TABLIBNAME); lua_call(state, 1, 0);
+	debugLog("Lua Android: table library opened");
+	debugLog("Lua Android: opening io library");
+	lua_pushcfunction(state, luaopen_io); lua_pushstring(state, LUA_IOLIBNAME); lua_call(state, 1, 0);
+	debugLog("Lua Android: io library opened");
+	debugLog("Lua Android: opening os library");
+	lua_pushcfunction(state, luaopen_os); lua_pushstring(state, LUA_OSLIBNAME); lua_call(state, 1, 0);
+	debugLog("Lua Android: os library opened");
+	debugLog("Lua Android: opening string library");
+	lua_pushcfunction(state, luaopen_string); lua_pushstring(state, LUA_STRLIBNAME); lua_call(state, 1, 0);
+	debugLog("Lua Android: string library opened");
+	debugLog("Lua Android: opening math library");
+	lua_pushcfunction(state, luaopen_math); lua_pushstring(state, LUA_MATHLIBNAME); lua_call(state, 1, 0);
+	debugLog("Lua Android: math library opened");
+	debugLog("Lua Android: opening debug library");
+	lua_pushcfunction(state, luaopen_debug); lua_pushstring(state, LUA_DBLIBNAME); lua_call(state, 1, 0);
+	debugLog("Lua Android: debug library opened");
+#else
 	luaL_openlibs(state);
-	debugLog("ScriptInterface::createLuaVM checkpoint 3: luaL_openlibs completed");
+#endif
+	debugLog("ScriptInterface::createLuaVM checkpoint 3: lua libraries opened");
 
 	if(!allowUnsafeFunctions)
 	{

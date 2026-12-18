@@ -9,8 +9,8 @@
 #include <math.h>
 
 #if defined(__ANDROID__)
-#include <android/log.h>
-#define AQUARIA_LUA_MATH_LOG(message) __android_log_print(ANDROID_LOG_ERROR, "AquariaLua", "%s", message)
+extern void aquariaLuaDebugLog(const char *message);
+#define AQUARIA_LUA_MATH_LOG(message) aquariaLuaDebugLog(message)
 #else
 #define AQUARIA_LUA_MATH_LOG(message) ((void)0)
 #endif

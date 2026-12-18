@@ -163,14 +163,14 @@ void BitBlotLogo::applyState()
 		else
 		{
 			dragon->animate("idle", -1);
-		dragon->position = Vector(300 , -100);
-		for (int i = 0; i < dragon->bones.size(); i++)
-		{
-			Bone *bone = dragon->getBoneByIdx(i);
-			if (bone) bone->shareAlphaWithChildren = 1;
-		}
-		dragon->shareAlphaWithChildren = 1;
-		landscape->addChild(dragon, PM_POINTER, RBP_OFF);
+			dragon->position = Vector(300 , -100);
+			for (int i = 0; i < dragon->bones.size(); i++)
+			{
+				Bone *bone = dragon->getBoneByIdx(i);
+				if (bone) bone->shareAlphaWithChildren = 1;
+			}
+			dragon->shareAlphaWithChildren = 1;
+			landscape->addChild(dragon, PM_POINTER, RBP_OFF);
 			dragon->update((rand()%100)*0.1f);
 		}
 	}

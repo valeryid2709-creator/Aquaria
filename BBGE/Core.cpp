@@ -1186,6 +1186,11 @@ static int locateOneElement(char *buf)
 		ptr++;  // point past dirsep to entry itself.
 	}
 
+	// A missing or unreadable parent directory is a normal lookup failure.
+	// readdir(NULL) is undefined and can crash the Android process.
+	if (dirp == NULL)
+		return(0);
+
 	struct dirent *dent;
 	while ((dent = readdir(dirp)) != NULL)
 	{

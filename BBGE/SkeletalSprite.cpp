@@ -1330,6 +1330,13 @@ void SkeletalSprite::loadSkeletal(const std::string &fn)
 	loaded = true;
 
 	XMLElement *bones = xml->FirstChildElement("Bones");
+	if (!bones)
+	{
+		filenameLoaded = "";
+		loaded = false;
+		errorLog("Could not load skeletal[" + file + "] - Missing Bones element.");
+		return;
+	}
 	if (bones)
 	{
 		if (bones->Attribute("scale"))

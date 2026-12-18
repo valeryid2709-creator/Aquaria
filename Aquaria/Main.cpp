@@ -59,14 +59,14 @@ static void aquariaAppendProcFile(int outFd, const char *path, const char *headi
     if (inFd < 0) return;
     size_t h = 0;
     while (heading[h]) ++h;
-    (void)write(outFd, "\\n--- ", 5);
+    (void)write(outFd, "\n--- ", 5);
     (void)write(outFd, heading, h);
-    (void)write(outFd, " ---\\n", 5);
+    (void)write(outFd, " ---\n", 5);
     char chunk[2048];
     ssize_t count;
     while ((count = read(inFd, chunk, sizeof(chunk))) > 0)
         (void)write(outFd, chunk, (size_t)count);
-    (void)write(outFd, "\\n", 1);
+    (void)write(outFd, "\n", 1);
     (void)close(inFd);
 }
 

@@ -11181,6 +11181,29 @@ static void *androidLuaAlloc(void *ud, void *ptr, size_t osize, size_t nsize)
 	}
 	return realloc(ptr, nsize);
 }
+
+// Use protected calls while opening libraries. luaL_openlibs() in Lua 5.1
+// uses lua_call(), which can reach the panic handler on an initialization
+// error. lua_pcall() keeps a library error inside the VM and lets startup
+// report it without aborting the Android process.
+static bool androidOpenLuaLibrary(lua_State *state, const char *name,
+                                  const char *moduleName, lua_CFunction openFunction)
+{
+	debugLog(std::string("Lua Android: opening ") + name);
+	lua_pushcfunction(state, openFunction);
+	lua_pushstring(state, moduleName);
+	int result = lua_pcall(state, 1, 0, 0);
+	if (result != 0)
+	{
+		const char *error = lua_tostring(state, -1);
+		debugLog(std::string("Lua Android: failed to open ") + name + ": " +
+		         (error ? error : "unknown Lua error"));
+		lua_pop(state, 1);
+		return false;
+	}
+	debugLog(std::string("Lua Android: ") + name + " library opened");
+	return true;
+}
 #endif
 
 lua_State *ScriptInterface::createLuaVM()
@@ -11200,47 +11223,34 @@ lua_State *ScriptInterface::createLuaVM()
 	}
 	debugLog("ScriptInterface::createLuaVM checkpoint 2: lua_newstate completed");
 	#if defined(__ANDROID__)
-	// Open Lua 5.1 standard libraries one at a time so the Android log identifies
-	// the exact library if an unsupported platform call causes startup to fail.
-	debugLog("Lua Android: opening base library");
-	lua_pushcfunction(state, luaopen_base); lua_pushstring(state, ""); lua_call(state, 1, 0);
-	debugLog("Lua Android: base library opened");
-	debugLog("Lua Android: opening package library");
-	lua_pushcfunction(state, luaopen_package); lua_pushstring(state, LUA_LOADLIBNAME); lua_call(state, 1, 0);
-	debugLog("Lua Android: package library opened");
-	debugLog("Lua Android: opening table library");
-	lua_pushcfunction(state, luaopen_table); lua_pushstring(state, LUA_TABLIBNAME); lua_call(state, 1, 0);
-	debugLog("Lua Android: table library opened");
-	// Aquaria disables io/os globals by default. Keep the libraries available
-	// only when the user explicitly enables unsafe script functions.
+	// Open the same Lua 5.1 standard libraries as luaL_openlibs(), but use
+	// protected calls so an initialization error is logged and returned safely.
+	if (!androidOpenLuaLibrary(state, "base", "", luaopen_base) ||
+	    !androidOpenLuaLibrary(state, "package", LUA_LOADLIBNAME, luaopen_package) ||
+	    !androidOpenLuaLibrary(state, "table", LUA_TABLIBNAME, luaopen_table))
+	{
+		lua_close(state);
+		return NULL;
+	}
+
+	// Aquaria disables io/os globals by default. Preserve that behavior.
 	if (allowUnsafeFunctions)
 	{
-		debugLog("Lua Android: opening io library");
-		lua_pushcfunction(state, luaopen_io); lua_pushstring(state, LUA_IOLIBNAME); lua_call(state, 1, 0);
-		debugLog("Lua Android: io library opened");
-		debugLog("Lua Android: opening os library");
-		lua_pushcfunction(state, luaopen_os); lua_pushstring(state, LUA_OSLIBNAME); lua_call(state, 1, 0);
-		debugLog("Lua Android: os library opened");
+		if (!androidOpenLuaLibrary(state, "io", LUA_IOLIBNAME, luaopen_io) ||
+		    !androidOpenLuaLibrary(state, "os", LUA_OSLIBNAME, luaopen_os))
+		{
+			lua_close(state);
+			return NULL;
+		}
 	}
-	else
+
+	if (!androidOpenLuaLibrary(state, "string", LUA_STRLIBNAME, luaopen_string) ||
+	    !androidOpenLuaLibrary(state, "math", LUA_MATHLIBNAME, luaopen_math) ||
+	    !androidOpenLuaLibrary(state, "debug", LUA_DBLIBNAME, luaopen_debug))
 	{
-		debugLog("Lua Android: io/os libraries skipped (unsafe functions disabled)");
+		lua_close(state);
+		return NULL;
 	}
-	debugLog("Lua Android: opening string library");
-	lua_pushcfunction(state, luaopen_string); lua_pushstring(state, LUA_STRLIBNAME); lua_call(state, 1, 0);
-	debugLog("Lua Android: string library opened");
-	debugLog("Lua Android: opening math library");
-	debugLog("Lua Android: math checkpoint 1 before push function");
-	lua_pushcfunction(state, luaopen_math);
-	debugLog("Lua Android: math checkpoint 2 after push function");
-	lua_pushstring(state, LUA_MATHLIBNAME);
-	debugLog("Lua Android: math checkpoint 3 before lua_call");
-	lua_call(state, 1, 0);
-	debugLog("Lua Android: math checkpoint 4 after lua_call");
-	debugLog("Lua Android: math library opened");
-	debugLog("Lua Android: opening debug library");
-	lua_pushcfunction(state, luaopen_debug); lua_pushstring(state, LUA_DBLIBNAME); lua_call(state, 1, 0);
-	debugLog("Lua Android: debug library opened");
 #else
 	luaL_openlibs(state);
 #endif

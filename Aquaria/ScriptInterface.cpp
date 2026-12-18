@@ -11275,8 +11275,9 @@ lua_State *ScriptInterface::createLuaVM()
 		lua_close(state);
 		return NULL;
 	}
-	// Re-enable normal collection after the standard libraries are complete.
-	lua_gc(state, LUA_GCRESTART, 0);
+	// Keep collection stopped while Aquaria creates its own global tables and
+	// registers its native functions/constants. Restarting GC here caused the
+	// Android VM to abort at the first lua_register during startup.
 #else
 	luaL_openlibs(state);
 #endif
@@ -11326,6 +11327,10 @@ lua_State *ScriptInterface::createLuaVM()
 		lua_pushnumber(state, luaConstantTable[i].value);
 		lua_setglobal(state, luaConstantTable[i].name);
 	}
+#if defined(__ANDROID__)
+	// Resume automatic GC only after all Aquaria globals are safely registered.
+	lua_gc(state, LUA_GCRESTART, 0);
+#endif
 
 	debugLog("ScriptInterface::createLuaVM checkpoint 6: function and constant registration completed");
 	// Add hooks to monitor global get/set operations if requested.

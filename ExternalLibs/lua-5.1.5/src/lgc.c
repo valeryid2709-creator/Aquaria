@@ -169,7 +169,7 @@ static int traversetable (global_State *g, Table *h) {
     /* Lua strings carry an explicit length. Avoid strchr here: Android bionic
        fortify can abort if a corrupted or non-terminated string is scanned. */
     mode_str = svalue(mode);
-    mode_len = tsvalue(mode)->tsv.len;
+    mode_len = tsvalue(mode)->len;
     weakkey = (memchr(mode_str, 'k', mode_len) != NULL);
     weakvalue = (memchr(mode_str, 'v', mode_len) != NULL);
     if (weakkey || weakvalue) {  /* is really weak? */

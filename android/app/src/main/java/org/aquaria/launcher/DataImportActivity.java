@@ -70,7 +70,7 @@ public final class DataImportActivity extends Activity {
         int pad = dp(24);
         layout.setPadding(pad, pad, pad, pad);
         TextView title = new TextView(this);
-        title.setText("Aquaria 2.10 — диагностика");
+        title.setText("Aquaria 2.14 — полная диагностика");
         title.setTextSize(24);
         title.setGravity(Gravity.CENTER);
         layout.addView(title, new LinearLayout.LayoutParams(-1, -2));
@@ -169,96 +169,149 @@ public final class DataImportActivity extends Activity {
 
     private void shareDiagnostics() {
         File logFile = new File(getFilesDir(), "debug.log");
-        if (!logFile.isFile()) {
-            android.widget.Toast.makeText(this, "Журнал пока не создан. Сначала запустите игру.", android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
-        StringBuilder content = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new FileReader(logFile))) {
-            ArrayList<String> lines = new ArrayList<>();
-            String line;
-            while ((line = reader.readLine()) != null) lines.add(line);
+        StringBuilder report = new StringBuilder(256 * 1024);
+        report.append("AQUARIA FULL DIAGNOSTIC v4\\n");
+        report.append("Report time: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", java.util.Locale.US).format(new java.util.Date())).append('\\n');
+        report.append("\\n=== DEVICE / ANDROID ===\\n");
+        report.append("Manufacturer: ").append(android.os.Build.MANUFACTURER).append('\\n');
+        report.append("Brand: ").append(android.os.Build.BRAND).append('\\n');
+        report.append("Model: ").append(android.os.Build.MODEL).append('\\n');
+        report.append("Device: ").append(android.os.Build.DEVICE).append('\\n');
+        report.append("Product: ").append(android.os.Build.PRODUCT).append('\\n');
+        report.append("Hardware: ").append(android.os.Build.HARDWARE).append('\\n');
+        report.append("Board: ").append(android.os.Build.BOARD).append('\\n');
+        report.append("Bootloader: ").append(android.os.Build.BOOTLOADER).append('\\n');
+        report.append("Android release: ").append(android.os.Build.VERSION.RELEASE).append('\\n');
+        report.append("SDK: ").append(android.os.Build.VERSION.SDK_INT).append('\\n');
+        report.append("Build ID: ").append(android.os.Build.ID).append('\\n');
+        report.append("Fingerprint: ").append(android.os.Build.FINGERPRINT).append('\\n');
+        report.append("Supported ABIs: ").append(java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS)).append('\\n');
+        report.append("32-bit ABIs: ").append(java.util.Arrays.toString(android.os.Build.SUPPORTED_32_BIT_ABIS)).append('\\n');
+        report.append("64-bit ABIs: ").append(java.util.Arrays.toString(android.os.Build.SUPPORTED_64_BIT_ABIS)).append('\\n');
+        report.append("Processors: ").append(Runtime.getRuntime().availableProcessors()).append('\\n');
+        report.append("Java VM: ").append(System.getProperty("java.vm.name")).append(' ').append(System.getProperty("java.vm.version")).append('\\n');
+        report.append("Java version: ").append(System.getProperty("java.version")).append('\\n');
 
-            // Keep the report bounded while preserving the crash signature,
-            // recent engine milestones, errors, and the final log tail.
-            boolean[] keep = new boolean[lines.size()];
-            int n = lines.size();
-            int selected = 0;
-            int tailStart = Math.max(0, n - 24);
-            for (int i = tailStart; i < n; i++) keep[i] = true;
-
-            String[] crashMarkers = {
-                    "=== AQUARIA FATAL NATIVE CRASH ===", "Signal:", "Fault address:",
-                    "PC:", "LR:", "SP:", "PC module offset:", "=== END NATIVE CRASH ==="
-            };
-            for (int i = Math.max(0, n - 500); i < n; i++) {
-                String value = lines.get(i);
-                for (String marker : crashMarkers) {
-                    if (value.contains(marker)) { keep[i] = true; break; }
-                }
-            }
-
-            String[] phaseMarkers = {
-                    "Aquaria startup:", "Aquaria loading stage:", "ANDROID_DIAG:",
-                    "SDL", "EGL", "OpenGL", "Lua", "lua", "ERROR", "Error"
-            };
-            int phaseAdded = 0;
-            for (int i = n - 1; i >= Math.max(0, n - 500) && phaseAdded < 14; i--) {
-                String value = lines.get(i);
-                for (String marker : phaseMarkers) {
-                    if (value.contains(marker)) {
-                        if (!keep[i]) phaseAdded++;
-                        keep[i] = true;
-                        break;
-                    }
-                }
-            }
-
-            String[] detailMarkers = {
-                    "FAILED TO LOAD", "Could not find", "Line:", "loading wavy",
-                    "FATAL", "abort", "ABORT", "SIG"
-            };
-            int detailAdded = 0;
-            for (int i = n - 1; i >= Math.max(0, n - 320) && detailAdded < 10; i--) {
-                String value = lines.get(i);
-                for (String marker : detailMarkers) {
-                    if (value.contains(marker)) {
-                        if (!keep[i]) detailAdded++;
-                        keep[i] = true;
-                        break;
-                    }
-                }
-            }
-
-            // Include the complete most recent native crash block if present.
-            for (int i = n - 1; i >= Math.max(0, n - 500); i--) {
-                if (lines.get(i).contains("=== AQUARIA FATAL NATIVE CRASH ===")) {
-                    for (int k = i; k < Math.min(n, i + 12); k++) keep[k] = true;
-                    break;
-                }
-            }
-
-            for (boolean include : keep) if (include) selected++;
-            content.append("AQUARIA DIAGNOSTIC v3\n");
-            content.append("Device: ").append(android.os.Build.MANUFACTURER).append(' ')
-                    .append(android.os.Build.MODEL).append("; Android ")
-                    .append(android.os.Build.VERSION.SDK_INT).append("; ABI ")
-                    .append(java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS)).append('\n');
-            content.append("Log lines: ").append(n).append("; included: ").append(selected).append('\n');
-            content.append("--- SELECTED LOG ---\n");
-            for (int i = 0; i < n; i++) {
-                if (keep[i]) content.append(lines.get(i)).append('\n');
-            }
-            content.append("--- END REPORT ---\n");
+        report.append("\\n=== APP / PROCESS ===\\n");
+        report.append("Package: ").append(getPackageName()).append('\\n');
+        report.append("App process: ").append(android.app.Application.getProcessName()).append('\\n');
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            report.append("Version name: ").append(pi.versionName).append('\\n');
+            report.append("Version code: ").append(android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode).append('\\n');
+            report.append("First install: ").append(pi.firstInstallTime).append('\\n');
+            report.append("Last update: ").append(pi.lastUpdateTime).append('\\n');
         } catch (Exception e) {
-            android.widget.Toast.makeText(this, "Не удалось прочитать журнал: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+            report.append("Package metadata error: ").append(e).append('\\n');
+        }
+        report.append("Native library dir: ").append(getApplicationInfo().nativeLibraryDir).append('\\n');
+        report.append("Files dir: ").append(getFilesDir().getAbsolutePath()).append('\\n');
+        report.append("Cache dir: ").append(getCacheDir().getAbsolutePath()).append('\\n');
+
+        report.append("\\n=== MEMORY / DISPLAY ===\\n");
+        Runtime rt = Runtime.getRuntime();
+        report.append("Java heap total: ").append(rt.totalMemory()).append(" bytes\\n");
+        report.append("Java heap free: ").append(rt.freeMemory()).append(" bytes\\n");
+        report.append("Java heap max: ").append(rt.maxMemory()).append(" bytes\\n");
+        report.append("Native allocated: ").append(android.os.Debug.getNativeHeapAllocatedSize()).append(" bytes\\n");
+        report.append("Native heap free: ").append(android.os.Debug.getNativeHeapFreeSize()).append(" bytes\\n");
+        report.append("Native heap size: ").append(android.os.Debug.getNativeHeapSize()).append(" bytes\\n");
+        try {
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            ((android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mi);
+            report.append("System RAM total: ").append(mi.totalMem).append(" bytes\\n");
+            report.append("System RAM available: ").append(mi.availMem).append(" bytes\\n");
+            report.append("Low memory: ").append(mi.lowMemory).append('\\n');
+            report.append("Memory threshold: ").append(mi.threshold).append(" bytes\\n");
+        } catch (Exception e) { report.append("System memory query failed: ").append(e).append('\\n'); }
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        report.append("Display: ").append(dm.widthPixels).append('x').append(dm.heightPixels)
+                .append(" density=").append(dm.density).append(" dpi=").append(dm.densityDpi)
+                .append(" scaledDensity=").append(dm.scaledDensity).append('\\n');
+
+        report.append("\\n=== STORAGE ===\\n");
+        appendStorage(report, getFilesDir());
+        appendStorage(report, getCacheDir());
+        appendStorage(report, android.os.Environment.getDataDirectory());
+
+        report.append("\\n=== GAME FILE INVENTORY ===\\n");
+        String[] gameDirs = {"data", "gfx", "scripts", "mus", "sfx", "vox", "fonts", "shaders"};
+        for (String name : gameDirs) {
+            File dir = new File(getFilesDir(), name);
+            report.append(name).append(": exists=").append(dir.exists()).append(" directory=").append(dir.isDirectory());
+            if (dir.isDirectory()) {
+                long[] stats = countFiles(dir);
+                report.append(" files=").append(stats[0]).append(" bytes=").append(stats[1]);
+            }
+            report.append('\\n');
+        }
+
+        report.append("\\n=== COMPLETE ENGINE LOG ===\\n");
+        if (logFile.isFile()) {
+            report.append("Log path: ").append(logFile.getAbsolutePath()).append('\\n');
+            report.append("Log bytes: ").append(logFile.length()).append('\\n');
+            try (BufferedReader reader = new BufferedReader(new FileReader(logFile))) {
+                String line;
+                long lineNo = 0;
+                while ((line = reader.readLine()) != null) {
+                    report.append(String.format(java.util.Locale.US, "%06d ", ++lineNo)).append(line).append('\\n');
+                }
+                report.append("Total log lines: ").append(lineNo).append('\\n');
+            } catch (Exception e) {
+                report.append("LOG READ ERROR: ").append(e).append('\\n');
+            }
+        } else {
+            report.append("debug.log does not exist.\\n");
+        }
+        report.append("\\n=== DIAGNOSTIC LIMITATIONS ===\\n");
+        report.append("Android launcher cannot read another process' private memory or unrestricted system logcat.\\n");
+        report.append("Native crash handler appends signal context, CPU registers, /proc/self/status and /proc/self/maps when permitted.\\n");
+        report.append("A true native stack trace requires successful unwinding or an OS tombstone; register dumps alone are not a backtrace.\\n");
+        report.append("=== END FULL DIAGNOSTIC ===\\n");
+
+        File reportFile = new File(getFilesDir(), "diagnostic-report.txt");
+        try (FileOutputStream out = new FileOutputStream(reportFile)) {
+            out.write(report.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.flush();
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "Не удалось сохранить полный отчёт: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
+
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "Aquaria Android diagnostic v3");
-        send.putExtra(Intent.EXTRA_TEXT, content.toString());
-        startActivity(Intent.createChooser(send, "Отправить журнал Aquaria"));
+        send.putExtra(Intent.EXTRA_SUBJECT, "Aquaria full diagnostic v4");
+        send.putExtra(Intent.EXTRA_TEXT, report.toString());
+        startActivity(Intent.createChooser(send, "Отправить полный отчёт Aquaria"));
+    }
+
+    private void appendStorage(StringBuilder out, File path) {
+        try {
+            android.os.StatFs stat = new android.os.StatFs(path.getAbsolutePath());
+            out.append(path.getAbsolutePath()).append(": total=").append(stat.getTotalBytes())
+                    .append(" available=").append(stat.getAvailableBytes())
+                    .append(" free=").append(stat.getFreeBytes()).append(" bytes\\n");
+        } catch (Exception e) {
+            out.append(path).append(": storage query failed: ").append(e).append('\\n');
+        }
+    }
+
+    private long[] countFiles(File dir) {
+        long files = 0;
+        long bytes = 0;
+        File[] children = dir.listFiles();
+        if (children == null) return new long[] {0, 0};
+        for (File child : children) {
+            if (child.isDirectory()) {
+                long[] nested = countFiles(child);
+                files += nested[0];
+                bytes += nested[1];
+            } else if (child.isFile()) {
+                files++;
+                bytes += child.length();
+            }
+        }
+        return new long[] {files, bytes};
     }
 
     private void showImportScreen() {

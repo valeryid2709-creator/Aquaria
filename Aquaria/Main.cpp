@@ -21,6 +21,96 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "DSQ.h"
 
+#ifdef __ANDROID__
+#include <signal.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdint.h>
+#include <ucontext.h>
+
+static void aquariaWriteHex(int fd, const char *label, uintptr_t value)
+{
+    char buffer[2 + sizeof(uintptr_t) * 2 + 1];
+    size_t p = 0;
+    while (*label) buffer[p++] = *label++;
+    buffer[p++] = '0';
+    buffer[p++] = 'x';
+    const char digits[] = "0123456789abcdef";
+    bool started = false;
+    for (int shift = (int)(sizeof(uintptr_t) * 8) - 4; shift >= 0; shift -= 4)
+    {
+        unsigned int digit = (unsigned int)((value >> shift) & 0xF);
+        if (digit || started || shift == 0)
+        {
+            buffer[p++] = digits[digit];
+            started = true;
+        }
+    }
+    buffer[p++] = '\n';
+    (void)write(fd, buffer, p);
+}
+
+static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
+{
+    int fd = open("debug.log", O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (fd >= 0)
+    {
+        static const char header[] = "\n=== AQUARIA FATAL NATIVE CRASH ===\n";
+        (void)write(fd, header, sizeof(header) - 1);
+        const char *signalName = "UNKNOWN";
+        switch (sig)
+        {
+            case SIGSEGV: signalName = "SIGSEGV"; break;
+            case SIGABRT: signalName = "SIGABRT"; break;
+            case SIGBUS: signalName = "SIGBUS"; break;
+            case SIGILL: signalName = "SIGILL"; break;
+            case SIGFPE: signalName = "SIGFPE"; break;
+        }
+        (void)write(fd, "Signal: ", 8);
+        size_t n = 0; while (signalName[n]) ++n;
+        (void)write(fd, signalName, n);
+        (void)write(fd, "\n", 1);
+        if (info) aquariaWriteHex(fd, "Fault address: ", (uintptr_t)info->si_addr);
+
+        uintptr_t pc = 0, lr = 0, sp = 0;
+        if (context)
+        {
+            ucontext_t *uc = (ucontext_t *)context;
+#if defined(__aarch64__)
+            pc = (uintptr_t)uc->uc_mcontext.pc;
+            lr = (uintptr_t)uc->uc_mcontext.regs[30];
+            sp = (uintptr_t)uc->uc_mcontext.sp;
+#elif defined(__arm__)
+            pc = (uintptr_t)uc->uc_mcontext.arm_pc;
+            lr = (uintptr_t)uc->uc_mcontext.arm_lr;
+            sp = (uintptr_t)uc->uc_mcontext.arm_sp;
+#endif
+        }
+        aquariaWriteHex(fd, "PC: ", pc);
+        aquariaWriteHex(fd, "LR: ", lr);
+        aquariaWriteHex(fd, "SP: ", sp);
+        static const char footer[] = "=== END NATIVE CRASH ===\n";
+        (void)write(fd, footer, sizeof(footer) - 1);
+        (void)close(fd);
+    }
+    _exit(128 + sig);
+}
+
+static void installAquariaCrashDiagnostics()
+{
+    struct sigaction action;
+    action.sa_sigaction = aquariaNativeCrashHandler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    sigaction(SIGSEGV, &action, 0);
+    sigaction(SIGABRT, &action, 0);
+    sigaction(SIGBUS, &action, 0);
+    sigaction(SIGILL, &action, 0);
+    sigaction(SIGFPE, &action, 0);
+}
+#endif
+
+
 
 #ifdef BBGE_BUILD_WINDOWS
 	#include <shellapi.h>
@@ -83,6 +173,9 @@ static void CheckConfig(void)
 
 	extern "C" int main(int argc,char *argv[])
 	{
+		#ifdef __ANDROID__
+		installAquariaCrashDiagnostics();
+		#endif
 		std::string dsqParam = ""; // fileSystem
 		std::string extraDataDir = "";
 

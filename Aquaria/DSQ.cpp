@@ -912,14 +912,18 @@ This build is not yet final, and as such there are a couple things lacking. They
 	
 	// steam gets inited in here
 	Core::init();
+	debugLog("Aquaria startup: Core::init completed");
 
 	continuity.stringBank.load();
+	debugLog("Aquaria startup: string bank loaded");
 
 	vars = &v;
 	v.load();
+	debugLog("Aquaria startup: variables loaded");
 
 	// steam callbacks are inited here
 	continuity.init();
+	debugLog("Aquaria startup: continuity initialized");
 
 	// do copy stuff
 #ifdef BBGE_BUILD_UNIX
@@ -951,6 +955,7 @@ This build is not yet final, and as such there are a couple things lacking. They
 	addStateInstance(new Credits);
 	addStateInstance(new Intro);
 	addStateInstance(new Nag);
+	debugLog("Aquaria startup: game states registered");
 
 	//addStateInstance(new Logo);
 	//addStateInstance(new SCLogo);
@@ -974,6 +979,7 @@ This build is not yet final, and as such there are a couple things lacking. They
 
 	//core->messageBox("info", "loading user settings");
 	user.load(false);
+	debugLog("Aquaria startup: user settings loaded");
 	
 	particleManager->setSize(user.video.numParticles);
 

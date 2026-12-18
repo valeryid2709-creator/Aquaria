@@ -27,6 +27,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "States.h"
 #include "Game.h"
 #include "Logo.h"
+#include <fstream>
 #include "Avatar.h"
 #include "Entity.h"
 #include "Avatar.h"
@@ -1579,11 +1580,24 @@ This build is not yet final, and as such there are a couple things lacking. They
 
 	bindInput();
 
-	// Go directly to the title in dev mode
+	// Android launcher can disable the splash screen. The marker is written
+	// by DataImportActivity into the app's internal working directory.
+#ifdef __ANDROID__
+	bool showSplash = false; // Safe first-launch default: skip the splash.
+	std::ifstream splashSetting("aquaria_show_splash");
+	char splashValue = '0';
+	if (splashSetting >> splashValue && splashValue == '1')
+		showSplash = true;
+	if (isDeveloperKeys() || !showSplash)
+		title();
+	else
+		enqueueJumpState("BitBlotLogo");
+#else
 	if(isDeveloperKeys())
 		title();
 	else
 		enqueueJumpState("BitBlotLogo");
+#endif
 }
 
 void DSQ::recreateBlackBars()

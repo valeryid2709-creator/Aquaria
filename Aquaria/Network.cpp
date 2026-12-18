@@ -88,8 +88,11 @@ protected:
 				data->fail = true;
 			}
 		}
-		else if (!httpSuccess || data->fail)
+		else if ((!httpSuccess || data->fail)
+		         && data->tempFilename != data->finalFilename)
 		{
+			// Never delete a pre-existing destination if temp and final paths
+			// were configured to be the same.
 			remove(data->tempFilename.c_str());
 		}
 		data->_th_finished = true;
@@ -119,7 +122,7 @@ protected:
 				        data->tempFilename.c_str());
 				data->fail = true;
 				data->_th_aborted = true;
-				notifyRequests.push(RequestDataHolder(data));
+				// Let _OnRequestDone/_OnClose publish the single terminal event.
 				return;
 			}
 		}
@@ -133,7 +136,7 @@ protected:
 			fclose(data->fp);
 			data->fp = NULL;
 			remove(data->tempFilename.c_str());
-			notifyRequests.push(RequestDataHolder(data));
+			// The socket completion/close callback publishes the terminal event.
 			return;
 		}
 		data->_th_recvd += size;

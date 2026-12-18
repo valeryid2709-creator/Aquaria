@@ -267,6 +267,8 @@ public final class DataImportActivity extends Activity {
         } else {
             report.append("debug.log does not exist.\n");
         }
+        appendLogcat(report);
+
         report.append("\n=== DIAGNOSTIC LIMITATIONS ===\n");
         report.append("Android launcher cannot read another process' private memory or unrestricted system logcat.\n");
         report.append("Native crash handler appends signal context, CPU registers, /proc/self/status and /proc/self/maps when permitted.\n");
@@ -297,6 +299,21 @@ public final class DataImportActivity extends Activity {
         }
     }
 
+    private void appendLogcat(StringBuilder out) {
+        out.append("\\n=== ANDROID LOGCAT (ACCESSIBLE TO THIS APP) ===\\n");
+        Process process = null;
+        try {
+            process = new ProcessBuilder("logcat", "-d", "-v", "threadtime").redirectErrorStream(true).start();
+            try (BufferedReader reader = new BufferedReader(new java.io.InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) out.append(line).append('\\n');
+            }
+            out.append("logcat exit code: ").append(process.waitFor()).append('\\n');
+        } catch (Exception e) {
+            out.append("LOGCAT UNAVAILABLE: ").append(e).append('\\n');
+            if (process != null) process.destroy();
+        }
+    }
     private void appendStorage(StringBuilder out, File path) {
         try {
             android.os.StatFs stat = new android.os.StatFs(path.getAbsolutePath());

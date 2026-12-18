@@ -178,11 +178,77 @@ public final class DataImportActivity extends Activity {
             ArrayList<String> lines = new ArrayList<>();
             String line;
             while ((line = reader.readLine()) != null) lines.add(line);
-            int start = Math.max(0, lines.size() - 140);
-            content.append("AQUARIA COMPACT DIAGNOSTIC REPORT\n");
-            content.append("Total log lines: ").append(lines.size()).append("\n");
-            content.append("--- LAST ").append(lines.size() - start).append(" LINES ---\n");
-            for (int i = start; i < lines.size(); i++) content.append(lines.get(i)).append('\n');
+
+            // Keep the report bounded while preserving the crash signature,
+            // recent engine milestones, errors, and the final log tail.
+            boolean[] keep = new boolean[lines.size()];
+            int n = lines.size();
+            int selected = 0;
+            int tailStart = Math.max(0, n - 24);
+            for (int i = tailStart; i < n; i++) keep[i] = true;
+
+            String[] crashMarkers = {
+                    "=== AQUARIA FATAL NATIVE CRASH ===", "Signal:", "Fault address:",
+                    "PC:", "LR:", "SP:", "PC module offset:", "=== END NATIVE CRASH ==="
+            };
+            for (int i = Math.max(0, n - 500); i < n; i++) {
+                String value = lines.get(i);
+                for (String marker : crashMarkers) {
+                    if (value.contains(marker)) { keep[i] = true; break; }
+                }
+            }
+
+            String[] phaseMarkers = {
+                    "Aquaria startup:", "Aquaria loading stage:", "ANDROID_DIAG:",
+                    "SDL", "EGL", "OpenGL", "Lua", "lua", "ERROR", "Error"
+            };
+            int phaseAdded = 0;
+            for (int i = n - 1; i >= Math.max(0, n - 500) && phaseAdded < 14; i--) {
+                String value = lines.get(i);
+                for (String marker : phaseMarkers) {
+                    if (value.contains(marker)) {
+                        if (!keep[i]) phaseAdded++;
+                        keep[i] = true;
+                        break;
+                    }
+                }
+            }
+
+            String[] detailMarkers = {
+                    "FAILED TO LOAD", "Could not find", "Line:", "loading wavy",
+                    "FATAL", "abort", "ABORT", "SIG"
+            };
+            int detailAdded = 0;
+            for (int i = n - 1; i >= Math.max(0, n - 320) && detailAdded < 10; i--) {
+                String value = lines.get(i);
+                for (String marker : detailMarkers) {
+                    if (value.contains(marker)) {
+                        if (!keep[i]) detailAdded++;
+                        keep[i] = true;
+                        break;
+                    }
+                }
+            }
+
+            // Include the complete most recent native crash block if present.
+            for (int i = n - 1; i >= Math.max(0, n - 500); i--) {
+                if (lines.get(i).contains("=== AQUARIA FATAL NATIVE CRASH ===")) {
+                    for (int k = i; k < Math.min(n, i + 12); k++) keep[k] = true;
+                    break;
+                }
+            }
+
+            for (boolean include : keep) if (include) selected++;
+            content.append("AQUARIA DIAGNOSTIC v3\n");
+            content.append("Device: ").append(android.os.Build.MANUFACTURER).append(' ')
+                    .append(android.os.Build.MODEL).append("; Android ")
+                    .append(android.os.Build.VERSION.SDK_INT).append("; ABI ")
+                    .append(java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS)).append('\n');
+            content.append("Log lines: ").append(n).append("; included: ").append(selected).append('\n');
+            content.append("--- SELECTED LOG ---\n");
+            for (int i = 0; i < n; i++) {
+                if (keep[i]) content.append(lines.get(i)).append('\n');
+            }
             content.append("--- END REPORT ---\n");
         } catch (Exception e) {
             android.widget.Toast.makeText(this, "Не удалось прочитать журнал: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
@@ -190,7 +256,7 @@ public final class DataImportActivity extends Activity {
         }
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "Aquaria Android startup log");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Aquaria Android diagnostic v3");
         send.putExtra(Intent.EXTRA_TEXT, content.toString());
         startActivity(Intent.createChooser(send, "Отправить журнал Aquaria"));
     }

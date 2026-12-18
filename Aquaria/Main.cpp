@@ -27,9 +27,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <unistd.h>
 #include <stdint.h>
 #include <ucontext.h>
-#include <dlfcn.h>
-
-static uintptr_t aquariaModuleBase = 0;
 
 static void aquariaWriteHex(int fd, const char *label, uintptr_t value)
 {

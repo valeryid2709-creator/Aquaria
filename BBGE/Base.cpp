@@ -543,6 +543,12 @@ tinyxml2::XMLError readXML(const std::string& fn, tinyxml2::XMLDocument& doc)
 {
 	unsigned long sz = 0;
 	char *buf = readFile(fn, &sz);
+	if (!buf)
+	{
+		// A missing/unreadable optional XML file is a parse error, not a
+		// reason to pass a null pointer into TinyXML2.
+		return tinyxml2::XML_ERROR_FILE_NOT_FOUND;
+	}
 	tinyxml2::XMLError err = doc.Parse(buf, sz);
 	delete [] buf;
 	return err;

@@ -388,6 +388,13 @@ SoundManager::SoundManager(const std::string &defaultDevice)
 	result = SoundCore::system->getMasterChannelGroup(&masterChannelGroup);
 	if (checkError()) goto get_out;
 
+#if defined(__ANDROID__)
+	// These optional FMOD DSP effects are not available in the Android backend.
+	// Keep normal audio playback enabled without issuing unsupported DSP calls.
+	debugLog("Android: optional flange and reverb DSP effects disabled");
+	dspFlange = 0;
+	dspReverb = 0;
+#else
 	debugLog("createDSPByType flange");
 	result = SoundCore::system->createDSPByType(FMOD_DSP_TYPE_FLANGE, &dspFlange);
 	if (checkError()) { dspFlange = 0; }
@@ -395,6 +402,7 @@ SoundManager::SoundManager(const std::string &defaultDevice)
 	debugLog("createDSPByType reverb");
 	result = SoundCore::system->createDSPByType(FMOD_DSP_TYPE_REVERB, &dspReverb);
 	if (checkError()) { dspReverb = 0; }
+#endif
 
 
 	//dspReverb->setParameter(FMOD_DSP_REVERB_ROOMSIZE, 0.5);

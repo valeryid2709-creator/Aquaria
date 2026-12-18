@@ -571,37 +571,62 @@ void UserSettings::load(bool doApply, const std::string &overrideFile)
 void UserSettings::apply()
 {
 #ifndef AQUARIA_USERSETTINGS_DATAONLY
-	core->sound->setMusicVolume(audio.musvol);
-	core->sound->setSfxVolume(audio.sfxvol);
-	core->sound->setVoiceVolume(audio.voxvol);
+	debugLog("UserSettings::apply checkpoint 1: enter");
+	if (core && core->sound)
+	{
+		debugLog("UserSettings::apply checkpoint 2: before music volume");
+		core->sound->setMusicVolume(audio.musvol);
+		debugLog("UserSettings::apply checkpoint 3: after music volume");
+		core->sound->setSfxVolume(audio.sfxvol);
+		debugLog("UserSettings::apply checkpoint 4: after sfx volume");
+		core->sound->setVoiceVolume(audio.voxvol);
+		debugLog("UserSettings::apply checkpoint 5: after voice volume");
+	}
+	else
+	{
+		debugLog("UserSettings::apply: sound manager unavailable");
+	}
 
 	core->flipMouseButtons = control.flipInputButtons;
-
+	debugLog("UserSettings::apply checkpoint 6: before loops.updateVolume");
 	dsq->loops.updateVolume();
+	debugLog("UserSettings::apply checkpoint 7: after loops.updateVolume");
 
 	core->joystick.s1ax = control.s1ax;
 	core->joystick.s1ay = control.s1ay;
 	core->joystick.s2ax = control.s2ax;
 	core->joystick.s2ay = control.s2ay;
-
 	core->joystick.deadZone1 = control.s1dead;
 	core->joystick.deadZone2 = control.s2dead;
+	debugLog("UserSettings::apply checkpoint 8: joystick settings applied");
 
 	core->debugLogActive = system.debugLogOn;
+	debugLog("UserSettings::apply checkpoint 9: debug logging flag applied");
 
 	if (dsq->game)
 	{
+		debugLog("UserSettings::apply checkpoint 10: before game.bindInput");
 		dsq->game->bindInput();
+		debugLog("UserSettings::apply checkpoint 11: after game.bindInput");
 
 		if (dsq->game->avatar)
 		{
+			debugLog("UserSettings::apply checkpoint 12: before avatar heartbeat");
 			dsq->game->avatar->updateHeartbeatSfx();
+			debugLog("UserSettings::apply checkpoint 13: after avatar heartbeat");
 		}
 	}
+	else
+	{
+		debugLog("UserSettings::apply: game pointer is null");
+	}
 
+	debugLog("UserSettings::apply checkpoint 14: before DSQ bindInput");
 	dsq->bindInput();
+	debugLog("UserSettings::apply checkpoint 15: after DSQ bindInput");
 
 	core->settings.prebufferSounds = audio.prebuffer;
+	debugLog("UserSettings::apply checkpoint 16: complete");
 
 #endif
 }

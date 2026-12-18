@@ -11136,6 +11136,72 @@ ScriptInterface::ScriptInterface()
 {
 }
 
+#if defined(__ANDROID__)
+// Register each Aquaria native global under its own protected Lua call.
+// A single bad registration is logged and skipped so later entries can load.
+static int androidRegisterOneFunction(lua_State *state)
+{
+    const int index = (int)lua_tointeger(state, 1);
+    const int count = (int)(sizeof(luaFunctionTable) / sizeof(*luaFunctionTable));
+    if (index < 0 || index >= count) return 0;
+    lua_pushcfunction(state, luaFunctionTable[index].func);
+    lua_setglobal(state, luaFunctionTable[index].name);
+    return 0;
+}
+
+static int androidRegisterOneConstant(lua_State *state)
+{
+    const int index = (int)lua_tointeger(state, 1);
+    const int count = (int)(sizeof(luaConstantTable) / sizeof(*luaConstantTable));
+    if (index < 0 || index >= count) return 0;
+    lua_pushnumber(state, luaConstantTable[index].value);
+    lua_setglobal(state, luaConstantTable[index].name);
+    return 0;
+}
+
+static int androidRegisterAquariaGlobals(lua_State *state)
+{
+    int failedFunctions = 0;
+    int failedConstants = 0;
+    const int functionCount = (int)(sizeof(luaFunctionTable) / sizeof(*luaFunctionTable));
+    const int constantCount = (int)(sizeof(luaConstantTable) / sizeof(*luaConstantTable));
+
+    for (int i = 0; i < functionCount; ++i)
+    {
+        lua_pushcfunction(state, androidRegisterOneFunction);
+        lua_pushinteger(state, i);
+        const int status = lua_pcall(state, 1, 0, 0);
+        if (status != 0)
+        {
+            const char *error = lua_tostring(state, -1);
+            debugLog(std::string("Lua Android: skipped native function ") +
+                     luaFunctionTable[i].name + ": " + (error ? error : "unknown Lua error"));
+            lua_pop(state, 1);
+            ++failedFunctions;
+        }
+    }
+
+    for (int i = 0; i < constantCount; ++i)
+    {
+        lua_pushcfunction(state, androidRegisterOneConstant);
+        lua_pushinteger(state, i);
+        const int status = lua_pcall(state, 1, 0, 0);
+        if (status != 0)
+        {
+            const char *error = lua_tostring(state, -1);
+            debugLog(std::string("Lua Android: skipped native constant ") +
+                     luaConstantTable[i].name + ": " + (error ? error : "unknown Lua error"));
+            lua_pop(state, 1);
+            ++failedConstants;
+        }
+    }
+
+    debugLog(std::string("Lua Android: forced registration finished; skipped functions=") +
+             std::to_string(failedFunctions) + ", constants=" + std::to_string(failedConstants));
+    return 0;
+}
+#endif
+
 void ScriptInterface::init()
 {
 	debugLog("ScriptInterface::init checkpoint 1: enter");
@@ -11317,7 +11383,20 @@ lua_State *ScriptInterface::createLuaVM()
 	lua_setglobal(state, "_threadtable");
 
 	debugLog("ScriptInterface::createLuaVM checkpoint 5: before function registration");
-	// Register all custom functions and constants.
+	// Register custom functions and constants.
+#if defined(__ANDROID__)
+	// On Android, protect every registration separately and continue past
+	// individual Lua errors instead of aborting the whole startup sequence.
+	lua_pushcfunction(state, androidRegisterAquariaGlobals);
+	if (lua_pcall(state, 0, 0, 0) != 0)
+	{
+		const char *error = lua_tostring(state, -1);
+		debugLog(std::string("Lua Android: forced global registration failed: ") +
+		         (error ? error : "unknown Lua error"));
+		lua_pop(state, 1);
+	}
+	lua_gc(state, LUA_GCRESTART, 0);
+#else
 	for (unsigned int i = 0; i < sizeof(luaFunctionTable)/sizeof(*luaFunctionTable); i++)
 	{
 		lua_register(state, luaFunctionTable[i].name, luaFunctionTable[i].func);
@@ -11327,9 +11406,6 @@ lua_State *ScriptInterface::createLuaVM()
 		lua_pushnumber(state, luaConstantTable[i].value);
 		lua_setglobal(state, luaConstantTable[i].name);
 	}
-#if defined(__ANDROID__)
-	// Resume automatic GC only after all Aquaria globals are safely registered.
-	lua_gc(state, LUA_GCRESTART, 0);
 #endif
 
 	debugLog("ScriptInterface::createLuaVM checkpoint 6: function and constant registration completed");

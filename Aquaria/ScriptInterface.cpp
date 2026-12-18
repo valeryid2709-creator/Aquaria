@@ -11186,13 +11186,26 @@ static void *androidLuaAlloc(void *ud, void *ptr, size_t osize, size_t nsize)
 // uses lua_call(), which can reach the panic handler on an initialization
 // error. lua_pcall() keeps a library error inside the VM and lets startup
 // report it without aborting the Android process.
+static int androidLuaOpenMath(lua_State *state)
+{
+	debugLog("Lua Android: math opener entered");
+	int result = luaopen_math(state);
+	debugLog("Lua Android: math opener returned");
+	return result;
+}
+
 static bool androidOpenLuaLibrary(lua_State *state, const char *name,
                                   const char *moduleName, lua_CFunction openFunction)
 {
 	debugLog(std::string("Lua Android: opening ") + name);
+	debugLog(std::string("Lua Android: ") + name + " before push function");
 	lua_pushcfunction(state, openFunction);
+	debugLog(std::string("Lua Android: ") + name + " after push function");
 	lua_pushstring(state, moduleName);
+	debugLog(std::string("Lua Android: ") + name + " after push module name");
+	debugLog(std::string("Lua Android: ") + name + " before protected call");
 	int result = lua_pcall(state, 1, 0, 0);
+	debugLog(std::string("Lua Android: ") + name + " after protected call");
 	if (result != 0)
 	{
 		const char *error = lua_tostring(state, -1);
@@ -11245,7 +11258,7 @@ lua_State *ScriptInterface::createLuaVM()
 	}
 
 	if (!androidOpenLuaLibrary(state, "string", LUA_STRLIBNAME, luaopen_string) ||
-	    !androidOpenLuaLibrary(state, "math", LUA_MATHLIBNAME, luaopen_math) ||
+	    !androidOpenLuaLibrary(state, "math", LUA_MATHLIBNAME, androidLuaOpenMath) ||
 	    !androidOpenLuaLibrary(state, "debug", LUA_DBLIBNAME, luaopen_debug))
 	{
 		lua_close(state);

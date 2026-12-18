@@ -267,8 +267,11 @@ LUALIB_API int luaopen_math (lua_State *L) {
   {
     const luaL_Reg *lib;
     for (lib = mathlib; lib->name != NULL; ++lib) {
+      AQUARIA_LUA_MATH_LOG("luaopen_math: before push function");
       lua_pushcfunction(L, lib->func);
+      AQUARIA_LUA_MATH_LOG("luaopen_math: after push function");
       lua_setfield(L, -2, lib->name);
+      AQUARIA_LUA_MATH_LOG("luaopen_math: after set function");
     }
   }
   AQUARIA_LUA_MATH_LOG("luaopen_math: functions registered");

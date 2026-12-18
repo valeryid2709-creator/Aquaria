@@ -1079,7 +1079,9 @@ This build is not yet final, and as such there are a couple things lacking. They
 	debugLog("OK");
 
 
+	debugLog("Android checkpoint: input library initialized");
 	joystickMode = user.control.joystickEnabled;
+	debugLog("Android checkpoint: joystick setting read");
 	if (joystickMode)
 	{
 		debugLog("Init Joystick Library...");
@@ -1090,16 +1092,25 @@ This build is not yet final, and as such there are a couple things lacking. They
 			*/
 		debugLog("OK");
 	}
+	debugLog("Android checkpoint: joystick initialization complete");
 
+	debugLog("Android checkpoint: before user.apply");
 	user.apply();
+	debugLog("Android checkpoint: after user.apply");
 
+	debugLog("Android checkpoint: before applyPatches");
 	applyPatches();
+	debugLog("Android checkpoint: after applyPatches");
 
+	debugLog("Android checkpoint: before loading quad");
 	loading = new Quad("loading/juice", Vector(400,300));
+	debugLog("Android checkpoint: loading quad constructed");
 	loading->alpha = 1.0;
 	loading->followCamera = 1;
 	loading->setWidthHeight(0,0);
+	debugLog("Android checkpoint: before add loading quad");
 	addRenderObject(loading, LR_HUD);
+	debugLog("Android checkpoint: loading quad added");
 
 	Vector loadShift(2, 0);
 

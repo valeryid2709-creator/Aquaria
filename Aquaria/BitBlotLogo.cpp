@@ -133,6 +133,11 @@ void BitBlotLogo::applyState()
 	{
 		SkeletalSprite *bird = new SkeletalSprite();
 		bird->loadSkeletal("bb-bird");
+		if (!bird->loaded)
+		{
+			delete bird;
+			continue;
+		}
 		bird->animate("idle", -1);
 		bird->position = Vector(-300 + rand()%150, -200 + rand()%200);
 		bird->offset.interpolateTo(Vector(200, -20 + rand()%100), 20);
@@ -151,7 +156,13 @@ void BitBlotLogo::applyState()
 		SkeletalSprite *dragon = new SkeletalSprite();
 		dragon->scale = Vector(0.9f*0.6f, 0.9f*0.6f);
 		dragon->loadSkeletal("bb-dragon");
-		dragon->animate("idle", -1);
+		if (!dragon->loaded)
+		{
+			delete dragon;
+		}
+		else
+		{
+			dragon->animate("idle", -1);
 		dragon->position = Vector(300 , -100);
 		for (int i = 0; i < dragon->bones.size(); i++)
 		{
@@ -160,7 +171,8 @@ void BitBlotLogo::applyState()
 		}
 		dragon->shareAlphaWithChildren = 1;
 		landscape->addChild(dragon, PM_POINTER, RBP_OFF);
-		dragon->update((rand()%100)*0.1f);
+			dragon->update((rand()%100)*0.1f);
+		}
 	}
 
 	std::vector<SkeletalSprite*> windmills;
@@ -169,6 +181,11 @@ void BitBlotLogo::applyState()
 	{
 		SkeletalSprite *windmill = new SkeletalSprite();
 		windmill->loadSkeletal("bb-windmill");
+		if (!windmill->loaded)
+		{
+			delete windmill;
+			continue;
+		}
 		windmill->animate("idle", -1);
 		windmill->position = Vector(-200 + rand()%150, 100+rand()%300);
 		windmill->shareAlphaWithChildren = 1;

@@ -1341,7 +1341,27 @@ void SkeletalSprite::loadSkeletal(const std::string &fn)
 		XMLElement *bone = bones->FirstChildElement("Bone");
 		while(bone)
 		{
-			int idx = atoi(bone->Attribute("idx"));
+			const char *idxAttribute = bone->Attribute("idx");
+			const char *gfxAttribute = bone->Attribute("gfx");
+			if (!idxAttribute || !gfxAttribute || !*gfxAttribute)
+			{
+				filenameLoaded = "";
+				loaded = false;
+				deleteBones();
+				errorLog("Could not load skeletal[" + file + "] - Bone is missing required idx or gfx attribute.");
+				return;
+			}
+			char *idxEnd = NULL;
+			long parsedIdx = strtol(idxAttribute, &idxEnd, 10);
+			if (idxEnd == idxAttribute || *idxEnd != '\0' || parsedIdx < 0 || parsedIdx > 65535)
+			{
+				filenameLoaded = "";
+				loaded = false;
+				deleteBones();
+				errorLog("Could not load skeletal[" + file + "] - Bone has an invalid idx attribute.");
+				return;
+			}
+			int idx = (int)parsedIdx;
 			int pidx = -1, rbp=0, cr=0, fh=0, fv=0;
 
 			std::string name;
@@ -1369,7 +1389,7 @@ void SkeletalSprite::loadSkeletal(const std::string &fn)
 
 
 
-			std::string gfx = bone->Attribute("gfx");
+			std::string gfx = gfxAttribute;
 			Bone *newb = initBone(idx, gfx, pidx, rbp, name, cr, fh, fv, cp);
 			if (bone->Attribute("offx"))
 				newb->offset.x = atoi(bone->Attribute("offx"));

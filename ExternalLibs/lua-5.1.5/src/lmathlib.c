@@ -8,6 +8,13 @@
 #include <stdlib.h>
 #include <math.h>
 
+#if defined(__ANDROID__)
+#include <android/log.h>
+#define AQUARIA_LUA_MATH_LOG(message) __android_log_print(ANDROID_LOG_ERROR, "AquariaLua", "%s", message)
+#else
+#define AQUARIA_LUA_MATH_LOG(message) ((void)0)
+#endif
+
 #define lmathlib_c
 #define LUA_LIB
 
@@ -249,11 +256,18 @@ static const luaL_Reg mathlib[] = {
 ** Open math library
 */
 LUALIB_API int luaopen_math (lua_State *L) {
+  AQUARIA_LUA_MATH_LOG("luaopen_math: entered");
+  AQUARIA_LUA_MATH_LOG("luaopen_math: before luaL_register");
   luaL_register(L, LUA_MATHLIBNAME, mathlib);
+  AQUARIA_LUA_MATH_LOG("luaopen_math: after luaL_register");
   lua_pushnumber(L, PI);
+  AQUARIA_LUA_MATH_LOG("luaopen_math: after push pi");
   lua_setfield(L, -2, "pi");
+  AQUARIA_LUA_MATH_LOG("luaopen_math: after set pi");
   lua_pushnumber(L, HUGE_VAL);
+  AQUARIA_LUA_MATH_LOG("luaopen_math: after push huge");
   lua_setfield(L, -2, "huge");
+  AQUARIA_LUA_MATH_LOG("luaopen_math: after set huge");
 #if defined(LUA_COMPAT_MOD)
   lua_getfield(L, -1, "fmod");
   lua_setfield(L, -2, "mod");

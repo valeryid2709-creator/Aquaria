@@ -767,6 +767,9 @@ static const float loadingProgressTable[] = {
 
 void loadBit(int index, float perc = 1)
 {
+	std::ostringstream stageLog;
+	stageLog << "Aquaria loading stage: " << index << ", fraction: " << perc;
+	debugLog(stageLog.str());
 	const float previous = index==0 ? 0 : loadingProgressTable[index-1];
 	const float next = loadingProgressTable[index];
 	loadingProgress = MIN(1, previous + ((next - previous) * MIN(1, perc)));

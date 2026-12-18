@@ -1197,7 +1197,22 @@ void SkeletalSprite::loadSkin(const std::string &fn)
 		XMLElement *boneXml = bonesXml->FirstChildElement("Bone");
 		while (boneXml)
 		{
-			int idx = atoi(boneXml->Attribute("idx"));
+			const char *idxAttribute = boneXml->Attribute("idx");
+			if (!idxAttribute)
+			{
+				errorLog("Skipping skin Bone without idx attribute in [" + file + "]");
+				boneXml = boneXml->NextSiblingElement("Bone");
+				continue;
+			}
+			char *idxEnd = NULL;
+			long parsedIdx = strtol(idxAttribute, &idxEnd, 10);
+			if (idxEnd == idxAttribute || *idxEnd != '\0' || parsedIdx < 0 || parsedIdx > 65535)
+			{
+				errorLog("Skipping skin Bone with invalid idx attribute in [" + file + "]");
+				boneXml = boneXml->NextSiblingElement("Bone");
+				continue;
+			}
+			int idx = (int)parsedIdx;
 			Bone *b = getBoneByIdx(idx);
 			if (b)
 			{

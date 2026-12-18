@@ -102,11 +102,15 @@ public final class DataImportActivity extends Activity {
         }
         StringBuilder content = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(new FileReader(logFile))) {
+            ArrayList<String> lines = new ArrayList<>();
             String line;
-            while ((line = reader.readLine()) != null) {
-                content.append(line).append((char) 10);
-                if (content.length() > 60000) content.delete(0, content.length() - 60000);
-            }
+            while ((line = reader.readLine()) != null) lines.add(line);
+            int start = Math.max(0, lines.size() - 140);
+            content.append("AQUARIA COMPACT DIAGNOSTIC REPORT\\n");
+            content.append("Total log lines: ").append(lines.size()).append("\\n");
+            content.append("--- LAST ").append(lines.size() - start).append(" LINES ---\\n");
+            for (int i = start; i < lines.size(); i++) content.append(lines.get(i)).append('\\n');
+            content.append("--- END REPORT ---\\n");
         } catch (Exception e) {
             android.widget.Toast.makeText(this, "Не удалось прочитать журнал: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
             return;
@@ -126,7 +130,7 @@ public final class DataImportActivity extends Activity {
         layout.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("Aquaria 2.2");
+        title.setText("Aquaria 2.9");
         title.setTextSize(26);
         title.setGravity(Gravity.CENTER);
         layout.addView(title, new LinearLayout.LayoutParams(-1, -2));

@@ -3,6 +3,7 @@ package org.aquaria.launcher;
 import android.app.Activity;
 import android.app.ProgressDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -11,6 +12,7 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Switch;
 
 import org.libsdl.app.SDLActivity;
 
@@ -30,6 +32,8 @@ public final class DataImportActivity extends Activity {
     private TextView status;
     private TextView launchStatus;
     private boolean gameWasLaunched = false;
+    private static final String PREFS = "aquaria_launcher";
+    private static final String PREF_SHOW_SPLASH = "show_splash";
 
     @Override
     protected void onResume() {
@@ -90,6 +94,12 @@ public final class DataImportActivity extends Activity {
         LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(-1, -2);
         startParams.topMargin = dp(22);
         layout.addView(start, startParams);
+        Button settings = new Button(this);
+        settings.setText("Настройки");
+        settings.setOnClickListener(v -> showSettingsScreen());
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(-1, -2);
+        settingsParams.topMargin = dp(10);
+        layout.addView(settings, settingsParams);
         Button logs = new Button(this);
         logs.setText("Поделиться журналом запуска");
         logs.setOnClickListener(v -> shareDiagnostics());
@@ -97,6 +107,64 @@ public final class DataImportActivity extends Activity {
         logParams.topMargin = dp(10);
         layout.addView(logs, logParams);
         setContentView(layout);
+    }
+
+
+    private void showSettingsScreen() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        int pad = dp(24);
+        layout.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText("Настройки запуска");
+        title.setTextSize(24);
+        title.setGravity(Gravity.CENTER);
+        layout.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView description = new TextView(this);
+        description.setText("По умолчанию заставка отключена. Изменение применяется при следующем запуске игры.");
+        description.setTextSize(15);
+        description.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams descParams = new LinearLayout.LayoutParams(-1, -2);
+        descParams.topMargin = dp(16);
+        layout.addView(description, descParams);
+
+        Switch splash = new Switch(this);
+        splash.setText("Показывать заставку");
+        splash.setTextSize(17);
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        splash.setChecked(prefs.getBoolean(PREF_SHOW_SPLASH, false));
+        LinearLayout.LayoutParams switchParams = new LinearLayout.LayoutParams(-1, -2);
+        switchParams.topMargin = dp(24);
+        layout.addView(splash, switchParams);
+        splash.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean(PREF_SHOW_SPLASH, checked).apply());
+
+        Button back = new Button(this);
+        back.setText("Назад");
+        back.setOnClickListener(v -> showMainScreen());
+        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(-1, -2);
+        backParams.topMargin = dp(20);
+        layout.addView(back, backParams);
+        setContentView(layout);
+    }
+
+    private void writeSplashPreferenceForNative() {
+        File marker = new File(getFilesDir(), "aquaria_show_splash");
+        boolean show = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SHOW_SPLASH, false);
+        try {
+            if (show) {
+                try (FileOutputStream out = new FileOutputStream(marker)) {
+                    out.write('1');
+                }
+            } else if (marker.exists() && !marker.delete()) {
+                android.util.Log.w("AquariaLauncher", "Could not remove splash marker");
+            }
+        } catch (Exception e) {
+            android.util.Log.e("AquariaLauncher", "Could not save splash setting for native game", e);
+        }
     }
 
     private void shareDiagnostics() {
@@ -468,6 +536,7 @@ public final class DataImportActivity extends Activity {
     }
 
     private void launchGame() {
+        writeSplashPreferenceForNative();
         gameWasLaunched = true;
         if (launchStatus != null) launchStatus.setText("Aquaria запущена в отдельном процессе. Если движок аварийно завершится, лаунчер останется доступен.");
         startActivity(new Intent(this, SDLActivity.class));

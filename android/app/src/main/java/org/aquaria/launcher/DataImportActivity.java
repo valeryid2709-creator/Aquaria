@@ -71,7 +71,7 @@ public final class DataImportActivity extends Activity {
         int pad = dp(24);
         layout.setPadding(pad, pad, pad, pad);
         TextView title = new TextView(this);
-        title.setText("Aquaria 2.14 — полная диагностика");
+        title.setText("Aquaria 2.15 — полная диагностика");
         title.setTextSize(24);
         title.setGravity(Gravity.CENTER);
         layout.addView(title, new LinearLayout.LayoutParams(-1, -2));
@@ -369,7 +369,7 @@ public final class DataImportActivity extends Activity {
         layout.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("Aquaria 2.14");
+        title.setText("Aquaria 2.15");
         title.setTextSize(26);
         title.setGravity(Gravity.CENTER);
         layout.addView(title, new LinearLayout.LayoutParams(-1, -2));

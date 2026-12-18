@@ -257,9 +257,31 @@ static const luaL_Reg mathlib[] = {
 */
 LUALIB_API int luaopen_math (lua_State *L) {
   AQUARIA_LUA_MATH_LOG("luaopen_math: entered");
-  AQUARIA_LUA_MATH_LOG("luaopen_math: before luaL_register");
-  luaL_register(L, LUA_MATHLIBNAME, mathlib);
-  AQUARIA_LUA_MATH_LOG("luaopen_math: after luaL_register");
+  /*
+  ** Android compatibility path: avoid luaL_register/luaI_openlib here.
+  ** Build the standard math table directly, then publish it in _G and
+  ** package.loaded just as luaL_register would.
+  */
+  lua_newtable(L);
+  AQUARIA_LUA_MATH_LOG("luaopen_math: table created");
+  {
+    const luaL_Reg *lib;
+    for (lib = mathlib; lib->name != NULL; ++lib) {
+      lua_pushcfunction(L, lib->func);
+      lua_setfield(L, -2, lib->name);
+    }
+  }
+  AQUARIA_LUA_MATH_LOG("luaopen_math: functions registered");
+  lua_pushvalue(L, -1);
+  lua_setfield(L, LUA_GLOBALSINDEX, LUA_MATHLIBNAME);
+  AQUARIA_LUA_MATH_LOG("luaopen_math: global published");
+  lua_getfield(L, LUA_REGISTRYINDEX, "_LOADED");
+  if (lua_istable(L, -1)) {
+    lua_pushvalue(L, -2);
+    lua_setfield(L, -2, LUA_MATHLIBNAME);
+  }
+  lua_pop(L, 1);
+  AQUARIA_LUA_MATH_LOG("luaopen_math: package cache published");
   lua_pushnumber(L, PI);
   AQUARIA_LUA_MATH_LOG("luaopen_math: after push pi");
   lua_setfield(L, -2, "pi");

@@ -1975,6 +1975,12 @@ bool Core::initGraphicsLibrary(int width, int height, bool fullscreen, int vsync
 	_hasFocus = false;
 
 #if defined(BBGE_BUILD_SDL)
+#ifdef BBGE_BUILD_SDL2
+#ifdef __ANDROID__
+	// Use native finger events only; synthetic mouse events use unadjusted coordinates.
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#endif
+#endif
 
 	//setenv("SDL_VIDEO_CENTERED", "1", 1);
 	//SDL_putenv("SDL_VIDEO_WINDOW_POS=400,300");

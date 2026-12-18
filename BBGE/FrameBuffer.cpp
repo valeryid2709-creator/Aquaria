@@ -107,6 +107,12 @@ bool FrameBuffer::init(int width, int height, bool fitToScreen, GLint filter)
 	// A failed reinitialization must never leave stale framebuffer state enabled.
 	inited = false;
 	enabled = false;
+#if defined(__ANDROID__)
+	// The Android renderer uses GLES2 through GL4ES. Optional legacy EXT FBO
+	// effects are not required for the base renderer and may be unavailable.
+	debugLog("Android: framebuffer effects disabled; using standard GLES2 rendering");
+	return false;
+#endif
 // !!! FIXME: check for common GMA GL_RENDERER strings on Linux, too.
 #ifdef BBGE_BUILD_MACOSX
 	std::ostringstream oss;

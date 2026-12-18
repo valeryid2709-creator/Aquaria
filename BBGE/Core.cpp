@@ -975,6 +975,15 @@ Core::Core(const std::string &filesystem, const std::string& extraDataDir, int n
 	#endif
 #endif
 
+#if defined(__ANDROID__)
+	// Keep diagnostics inside getFilesDir(), where the launcher can share them.
+	const char *androidLogPath = SDL_AndroidGetInternalStoragePath();
+	if (androidLogPath && androidLogPath[0] != 0)
+	{
+		debugLogPath = std::string(androidLogPath) + "/";
+		createDir(debugLogPath);
+	}
+#endif
 	_logOut.open((debugLogPath + "debug.log").c_str());
 	debugLogActive = true;
 

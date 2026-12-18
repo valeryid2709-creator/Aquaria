@@ -247,6 +247,9 @@ public final class DataImportActivity extends Activity {
             report.append('\n');
         }
 
+        report.append("\n=== COMPLETE PRIVATE GAME DIRECTORY INVENTORY ===\n");
+        appendFileInventory(report, getFilesDir(), "");
+
         report.append("\n=== COMPLETE ENGINE LOG ===\n");
         if (logFile.isFile()) {
             report.append("Log path: ").append(logFile.getAbsolutePath()).append('\n');
@@ -305,6 +308,24 @@ public final class DataImportActivity extends Activity {
         }
     }
 
+    private void appendFileInventory(StringBuilder out, File dir, String relativePath) {
+        File[] children = dir.listFiles();
+        if (children == null) {
+            out.append("UNREADABLE: ").append(relativePath).append('\n');
+            return;
+        }
+        java.util.Arrays.sort(children, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File child : children) {
+            String path = relativePath.length() == 0 ? child.getName() : relativePath + "/" + child.getName();
+            if (child.isDirectory()) {
+                out.append("DIR  ").append(path).append('\n');
+                appendFileInventory(out, child, path);
+            } else {
+                out.append("FILE ").append(path).append(" bytes=").append(child.length())
+                        .append(" modified=").append(child.lastModified()).append('\n');
+            }
+        }
+    }
     private long[] countFiles(File dir) {
         long files = 0;
         long bytes = 0;

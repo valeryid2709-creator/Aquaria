@@ -133,7 +133,7 @@ void BitBlotLogo::applyState()
 	{
 		SkeletalSprite *bird = new SkeletalSprite();
 		bird->loadSkeletal("bb-bird");
-		if (!bird->loaded)
+		if (!bird->isLoaded())
 		{
 			delete bird;
 			continue;
@@ -156,7 +156,7 @@ void BitBlotLogo::applyState()
 		SkeletalSprite *dragon = new SkeletalSprite();
 		dragon->scale = Vector(0.9f*0.6f, 0.9f*0.6f);
 		dragon->loadSkeletal("bb-dragon");
-		if (!dragon->loaded)
+		if (!dragon->isLoaded())
 		{
 			delete dragon;
 		}
@@ -181,7 +181,7 @@ void BitBlotLogo::applyState()
 	{
 		SkeletalSprite *windmill = new SkeletalSprite();
 		windmill->loadSkeletal("bb-windmill");
-		if (!windmill->loaded)
+		if (!windmill->isLoaded())
 		{
 			delete windmill;
 			continue;

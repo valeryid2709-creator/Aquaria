@@ -54,6 +54,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 	static int gAquariaViewportX = 0, gAquariaViewportY = 0;
 	static int gAquariaViewportW = 0, gAquariaViewportH = 0;
 	static bool gAquariaTouchPressed = false;
+	static bool gAquariaTouchReleasePending = false;
 	static SDL_FingerID gAquariaActiveFinger = 0;
 	static void aquariaGetMainFramebufferSize(int *width, int *height)
 	{
@@ -3627,7 +3628,12 @@ void Core::pollEvents()
 		if (mouse.buttonsEnabled)
 		{
 #ifdef __ANDROID__
-			mouse.buttons.left = gAquariaTouchPressed ? DOWN : (mousestate & SDL_BUTTON(1) ? DOWN : UP);
+			if (gAquariaTouchReleasePending) {
+				mouse.buttons.left = UP;
+				gAquariaTouchReleasePending = false;
+			} else {
+				mouse.buttons.left = gAquariaTouchPressed ? DOWN : (mousestate & SDL_BUTTON(1) ? DOWN : UP);
+			}
 #else
 			mouse.buttons.left		= mousestate & SDL_BUTTON(1)?DOWN:UP;
 #endif
@@ -3745,8 +3751,11 @@ void Core::pollEvents()
 				if (gAquariaTouchPressed && event.tfinger.fingerId == gAquariaActiveFinger) {
 					setAndroidTouchPosition(event.tfinger.x, event.tfinger.y);
 					gAquariaTouchPressed = false;
-					mouse.buttons.left = UP;
-					mouse.pure_buttons.left = UP;
+					// Keep the press visible for one update cycle so quick taps
+					// are not lost when FINGERDOWN and FINGERUP arrive together.
+					gAquariaTouchReleasePending = true;
+					mouse.buttons.left = DOWN;
+					mouse.pure_buttons.left = DOWN;
 				}
 				break;
 #endif

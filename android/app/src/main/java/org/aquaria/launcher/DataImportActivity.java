@@ -50,7 +50,9 @@ public final class DataImportActivity extends Activity {
         // Older builds copied only data/. Force a full import if sibling game assets are absent.
         if (new File(root, "data").isDirectory()
                 && new File(root, "gfx").isDirectory()
-                && new File(root, "scripts").isDirectory()) {
+                && new File(root, "scripts").isDirectory()
+                && new File(root, "mus").isDirectory()
+                && new File(root, "sfx").isDirectory()) {
             showMainScreen();
         } else {
             showImportScreen();
@@ -214,8 +216,10 @@ public final class DataImportActivity extends Activity {
 
                 if (!new File(staging, "data").isDirectory()
                         || !new File(staging, "gfx").isDirectory()
-                        || !new File(staging, "scripts").isDirectory()) {
-                    throw new Exception("Скопирована не полная папка игры: нужны каталоги data/, gfx/ и scripts/. Выберите именно корневую папку Aquaria.");
+                        || !new File(staging, "scripts").isDirectory()
+                        || !new File(staging, "mus").isDirectory()
+                        || !new File(staging, "sfx").isDirectory()) {
+                    throw new Exception("Скопирована не полная папка игры: нужны каталоги data/, gfx/, scripts/, mus/ и sfx/. Выберите корневую папку Aquaria.");
                 }
 
                 publishProgress(progress, 99, lastPercent);

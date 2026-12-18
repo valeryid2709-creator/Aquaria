@@ -119,7 +119,8 @@ void Precacher::precacheTex(const std::string &tex)
 		// data set. Do not create render objects for resources that cannot load.
 		const std::string resolvedPath =
 			(tex.find(basedir) != std::string::npos) ? tex : basedir + tex;
-		if (!core->exists(resolvedPath))
+		// Texture::load accepts extensionless names and falls back to .png.
+		if (!core->exists(resolvedPath) && !core->exists(resolvedPath + ".png"))
 		{
 			debugLog("PRECACHE: optional texture missing, skipped: " + resolvedPath);
 			return;

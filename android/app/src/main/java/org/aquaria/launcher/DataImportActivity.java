@@ -300,17 +300,17 @@ public final class DataImportActivity extends Activity {
     }
 
     private void appendLogcat(StringBuilder out) {
-        out.append("\\n=== ANDROID LOGCAT (ACCESSIBLE TO THIS APP) ===\\n");
+        out.append("\n=== ANDROID LOGCAT (ACCESSIBLE TO THIS APP) ===\n");
         Process process = null;
         try {
             process = new ProcessBuilder("logcat", "-d", "-v", "threadtime").redirectErrorStream(true).start();
             try (BufferedReader reader = new BufferedReader(new java.io.InputStreamReader(process.getInputStream()))) {
                 String line;
-                while ((line = reader.readLine()) != null) out.append(line).append('\\n');
+                while ((line = reader.readLine()) != null) out.append(line).append('\n');
             }
-            out.append("logcat exit code: ").append(process.waitFor()).append('\\n');
+            out.append("logcat exit code: ").append(process.waitFor()).append('\n');
         } catch (Exception e) {
-            out.append("LOGCAT UNAVAILABLE: ").append(e).append('\\n');
+            out.append("LOGCAT UNAVAILABLE: ").append(e).append('\n');
             if (process != null) process.destroy();
         }
     }

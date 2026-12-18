@@ -1311,6 +1311,13 @@ bool SoundManager::playMusic(const std::string &name, SoundLoopType slt, SoundFa
 
 		result = SoundCore::system->playSound(FMOD_CHANNEL_FREE, musicStream, true, &musicChannel);
 		checkError();
+		if (!musicChannel)
+		{
+			debugLog("Failed to allocate a music playback channel: " + fn);
+			musicStream->release();
+			musicStream = 0;
+			return false;
+		}
 
 		result = musicChannel->setChannelGroup(group_mus);
 		checkError();

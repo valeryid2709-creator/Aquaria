@@ -137,8 +137,11 @@ void Precacher::precacheList(const std::string &list, void progressCallback())
 		if (!t.empty())
 		{
 #if defined(BBGE_BUILD_UNIX)
-			//debugLog("precache["+t+"]");
-			t = t.substr(0,t.size()-1);
+			// std::getline removes '\n' but leaves '\r' in CRLF files.
+			// Strip only that carriage return; never truncate a valid filename
+			// when the list uses Unix LF line endings.
+			if (!t.empty() && t[t.size() - 1] == '\r')
+				t.erase(t.size() - 1);
 			debugLog("precache["+t+"]");
 #endif
             stringToLower(t);

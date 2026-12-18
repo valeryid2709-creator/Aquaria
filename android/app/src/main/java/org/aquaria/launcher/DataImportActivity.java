@@ -379,14 +379,17 @@ public final class DataImportActivity extends Activity {
         for (File old : saved) {
             File target = new File(destination, old.getName());
             if (target.exists()) {
-                deleteRecursively(old);
-                if (old.exists()) {
-                    android.util.Log.e("AquariaLauncher", "Cannot remove redundant recovery entry: " + old);
+                // The destination may be a partially copied replacement from
+                // the interrupted import. Prefer restoring the saved original.
+                deleteRecursively(target);
+                if (target.exists()) {
+                    android.util.Log.e("AquariaLauncher", "Cannot clear interrupted install entry: " + target);
                     return false;
                 }
-            } else if (!old.renameTo(target)) {
-                // Preserve the remaining backup; deleting it here could destroy
-                // the only copy of the user's previously installed game data.
+            }
+            if (!old.renameTo(target)) {
+                // Preserve the remaining backup; it may be the only complete
+                // copy of the user's previous game installation.
                 android.util.Log.e("AquariaLauncher", "Cannot restore recovery entry: " + old);
                 return false;
             }

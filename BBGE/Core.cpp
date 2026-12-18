@@ -2106,19 +2106,22 @@ bool Core::initGraphicsLibrary(int width, int height, bool fullscreen, int vsync
 		int drawableW = 0, drawableH = 0;
 		SDL_GL_GetDrawableSize(gScreen, &drawableW, &drawableH);
 		if (drawableW <= 0 || drawableH <= 0) { drawableW = width; drawableH = height; }
-		const float gameAspect = (aspectY > 0) ? (float)aspectX / (float)aspectY : 4.0f / 3.0f;
+
+		// Aquaria's wide-screen projection must use the real Android drawable,
+		// not the desktop 800x600 startup dimensions.
+		this->width = drawableW;
+		this->height = drawableH;
+		aspectX = drawableW;
+		aspectY = drawableH;
+		aspect = (float)drawableW / (float)drawableH;
+
+		gAquariaViewportX = 0;
+		gAquariaViewportY = 0;
 		gAquariaViewportW = drawableW;
-		gAquariaViewportH = (int)(gAquariaViewportW / gameAspect);
-		if (gAquariaViewportH > drawableH) {
-			gAquariaViewportH = drawableH;
-			gAquariaViewportW = (int)(gAquariaViewportH * gameAspect);
-		}
-		gAquariaViewportX = (drawableW - gAquariaViewportW) / 2;
-		gAquariaViewportY = (drawableH - gAquariaViewportH) / 2;
-		glViewport(gAquariaViewportX, gAquariaViewportY, gAquariaViewportW, gAquariaViewportH);
+		gAquariaViewportH = drawableH;
+		glViewport(0, 0, drawableW, drawableH);
 		glScissor(0, 0, drawableW, drawableH);
-		debugLog("Android fullscreen framebuffer " + std::to_string(drawableW) + "x" + std::to_string(drawableH)
-			+ ", game viewport " + std::to_string(gAquariaViewportW) + "x" + std::to_string(gAquariaViewportH));
+		debugLog("Android full drawable " + std::to_string(drawableW) + "x" + std::to_string(drawableH));
 	}
 #else
 	glViewport(0, 0, width, height);
@@ -2544,6 +2547,18 @@ void Core::setPixelScale(int pixelScaleX, int pixelScaleY)
 
 void Core::enable2DWide(int rx, int ry)
 {
+#ifdef __ANDROID__
+	if (gScreen) {
+		int drawableW = 0, drawableH = 0;
+		SDL_GL_GetDrawableSize(gScreen, &drawableW, &drawableH);
+		if (drawableW > 0 && drawableH > 0) {
+			rx = drawableW;
+			ry = drawableH;
+			width = drawableW;
+			height = drawableH;
+		}
+	}
+#endif
 	float aspect = float(rx) / float(ry);
 	if (aspect >= 1.3f)
 	{

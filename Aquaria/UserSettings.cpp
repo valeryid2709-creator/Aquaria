@@ -313,10 +313,14 @@ void UserSettings::load(bool doApply, const std::string &overrideFile)
 #endif
 
 	XMLDocument doc;
-	if(readXML(filename, doc) != XML_SUCCESS)
+	const XMLError settingsError = readXML(filename, doc);
+	const bool settingsLoaded = (settingsError == XML_SUCCESS);
+	if (!settingsLoaded)
 	{
-		errorLog("UserSettings: Malformed XML, continuing with defaults");
-		doc.Clear(); // just in case
+		// User settings are optional. A first launch has no file yet, and a
+		// partially written file must never stop the game from starting.
+		debugLog("UserSettings: settings file missing or invalid; using built-in defaults");
+		doc.Clear();
 	}
 
 	version.settingsVersion = 0;
@@ -363,7 +367,8 @@ void UserSettings::load(bool doApply, const std::string &overrideFile)
 		XMLElement *xml_locale = xml_system->FirstChildElement("Locale");
 		if (xml_locale)
 		{
-			system.locale = xml_locale->Attribute("name");
+			if (const char *localeName = xml_locale->Attribute("name"))
+				system.locale = localeName;
 		}
 
 		XMLElement *xml_devmode = xml_system->FirstChildElement("DeveloperMode");
@@ -401,7 +406,8 @@ void UserSettings::load(bool doApply, const std::string &overrideFile)
 		XMLElement *xml_device = xml_audio->FirstChildElement("Device");
 		if (xml_device)
 		{
-			audio.deviceName = xml_device->Attribute("name");
+			if (const char *deviceName = xml_device->Attribute("name"))
+				audio.deviceName = deviceName;
 		}
 
 		XMLElement *xml_prebuf = xml_audio->FirstChildElement("Prebuffer");
@@ -484,13 +490,16 @@ void UserSettings::load(bool doApply, const std::string &overrideFile)
 			xml_action = xml_actionSet->FirstChildElement();
 			while (xml_action)
 			{
-				std::string name = xml_action->Attribute("name");
+				const char *actionName = xml_action->Attribute("name");
+				const char *actionInput = xml_action->Attribute("input");
+				std::string name = actionName ? actionName : "";
 
 				if (!name.empty())
 				{
 					ActionInput *ai = control.actionSet.addActionInput(name);
 
-					ai->fromString(xml_action->Attribute("input"));
+					if (actionInput)
+						ai->fromString(actionInput);
 				}
 				xml_action = xml_action->NextSiblingElement();
 			}
@@ -552,6 +561,11 @@ void UserSettings::load(bool doApply, const std::string &overrideFile)
 
 	if (doApply)
 		apply();
+
+	// Replace a missing/corrupt file with a complete, well-formed settings
+	// document so subsequent launches do not repeat the first-run path.
+	if (!settingsLoaded)
+		save();
 }
 
 void UserSettings::apply()

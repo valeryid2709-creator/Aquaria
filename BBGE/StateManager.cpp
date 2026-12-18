@@ -157,7 +157,7 @@ StateData *StateManager::getState (const std::string &state)
 {
 	for (int i = 0; i <= statesTopIndex; i++) {
 		StateData *s = states[i];
-		if (s->name == state)
+		if (s && s->name == state)
 			return s;
 	}
 

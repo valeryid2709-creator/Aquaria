@@ -331,7 +331,7 @@ public final class DataImportActivity extends Activity {
         layout.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("Aquaria 2.10");
+        title.setText("Aquaria 2.14");
         title.setTextSize(26);
         title.setGravity(Gravity.CENTER);
         layout.addView(title, new LinearLayout.LayoutParams(-1, -2));

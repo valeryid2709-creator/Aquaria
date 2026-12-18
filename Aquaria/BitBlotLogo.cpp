@@ -137,8 +137,10 @@ void BitBlotLogo::applyState()
 		bird->position = Vector(-300 + rand()%150, -200 + rand()%200);
 		bird->offset.interpolateTo(Vector(200, -20 + rand()%100), 20);
 		bird->shareAlphaWithChildren = 1;
-		bird->getBoneByIdx(0)->alphaMod = 0.3;
-		bird->getBoneByIdx(1)->alphaMod = 0.3;
+		Bone *birdBone0 = bird->getBoneByIdx(0);
+		Bone *birdBone1 = bird->getBoneByIdx(1);
+		if (birdBone0) birdBone0->alphaMod = 0.3;
+		if (birdBone1) birdBone1->alphaMod = 0.3;
 		landscape->addChild(bird, PM_POINTER, RBP_OFF);
 		bird->update((rand()%100)*0.1f);
 	}
@@ -153,7 +155,8 @@ void BitBlotLogo::applyState()
 		dragon->position = Vector(300 , -100);
 		for (int i = 0; i < dragon->bones.size(); i++)
 		{
-			dragon->getBoneByIdx(i)->shareAlphaWithChildren = 1;
+			Bone *bone = dragon->getBoneByIdx(i);
+			if (bone) bone->shareAlphaWithChildren = 1;
 		}
 		dragon->shareAlphaWithChildren = 1;
 		landscape->addChild(dragon, PM_POINTER, RBP_OFF);

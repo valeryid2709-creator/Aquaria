@@ -29,6 +29,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <ucontext.h>
 #include <sys/types.h>
 #include <sys/syscall.h>
+#include <unwind.h>
 
 static void aquariaWriteHex(int fd, const char *label, uintptr_t value)
 {
@@ -70,6 +71,24 @@ static void aquariaAppendProcFile(int outFd, const char *path, const char *headi
     (void)close(inFd);
 }
 
+struct AquariaUnwindState { int fd; int count; };
+static _Unwind_Reason_Code aquariaUnwindCallback(struct _Unwind_Context *context, void *argument)
+{
+    AquariaUnwindState *state = (AquariaUnwindState *)argument;
+    uintptr_t address = (uintptr_t)_Unwind_GetIP(context);
+    if (!address) return _URC_END_OF_STACK;
+    aquariaWriteHex(state->fd, "BACKTRACE FRAME: ", address);
+    if (++state->count >= 48) return _URC_END_OF_STACK;
+    return _URC_NO_REASON;
+}
+static void aquariaWriteBacktrace(int fd)
+{
+    static const char heading[] = "\n=== NATIVE BACKTRACE (BEST EFFORT) ===\n";
+    (void)write(fd, heading, sizeof(heading) - 1);
+    AquariaUnwindState state = {fd, 0};
+    (void)_Unwind_Backtrace(aquariaUnwindCallback, &state);
+    aquariaWriteHex(fd, "Backtrace frames: ", (uintptr_t)state.count);
+}
 static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
 {
     int fd = open("debug.log", O_WRONLY | O_CREAT | O_APPEND, 0600);
@@ -135,6 +154,7 @@ static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
             }
         }
 #endif
+        aquariaWriteBacktrace(fd);
         aquariaAppendProcFile(fd, "/proc/self/status", "PROCESS STATUS");
         aquariaAppendProcFile(fd, "/proc/self/maps", "PROCESS MEMORY MAPS");
         static const char footer[] = "=== END NATIVE CRASH ===\n";

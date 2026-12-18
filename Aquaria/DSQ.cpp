@@ -1164,12 +1164,14 @@ This build is not yet final, and as such there are a couple things lacking. They
 	addRenderObject(lbit2, LR_HUD);
 	*/
 
+	debugLog("Android checkpoint: before first loading render");
 	core->render();
+	debugLog("Android checkpoint: first loading render completed");
 	core->showBuffer();
-
-
+	debugLog("Android checkpoint: first loading buffer presented");
 
 	loadBit(LOAD_INITIAL);
+	debugLog("Android checkpoint: initial loading bit completed");
 
 	debugLog("Loading Particle Bank...");
 	{

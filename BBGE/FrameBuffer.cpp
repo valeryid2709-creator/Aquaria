@@ -104,6 +104,9 @@ float FrameBuffer::getHeightP()
 
 bool FrameBuffer::init(int width, int height, bool fitToScreen, GLint filter)
 {
+	// A failed reinitialization must never leave stale framebuffer state enabled.
+	inited = false;
+	enabled = false;
 // !!! FIXME: check for common GMA GL_RENDERER strings on Linux, too.
 #ifdef BBGE_BUILD_MACOSX
 	std::ostringstream oss;

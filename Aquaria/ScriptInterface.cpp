@@ -11211,15 +11211,32 @@ lua_State *ScriptInterface::createLuaVM()
 	debugLog("Lua Android: opening table library");
 	lua_pushcfunction(state, luaopen_table); lua_pushstring(state, LUA_TABLIBNAME); lua_call(state, 1, 0);
 	debugLog("Lua Android: table library opened");
-	// Aquaria disables io/os globals unless the user explicitly enables unsafe
-	// script functions. Do not initialize these host-process libraries on Android:
-	// their POSIX process/file operations are not part of the Android game sandbox.
-	debugLog("Lua Android: io/os libraries skipped (unsafe functions disabled)");
+	// Aquaria disables io/os globals by default. Keep the libraries available
+	// only when the user explicitly enables unsafe script functions.
+	if (allowUnsafeFunctions)
+	{
+		debugLog("Lua Android: opening io library");
+		lua_pushcfunction(state, luaopen_io); lua_pushstring(state, LUA_IOLIBNAME); lua_call(state, 1, 0);
+		debugLog("Lua Android: io library opened");
+		debugLog("Lua Android: opening os library");
+		lua_pushcfunction(state, luaopen_os); lua_pushstring(state, LUA_OSLIBNAME); lua_call(state, 1, 0);
+		debugLog("Lua Android: os library opened");
+	}
+	else
+	{
+		debugLog("Lua Android: io/os libraries skipped (unsafe functions disabled)");
+	}
 	debugLog("Lua Android: opening string library");
 	lua_pushcfunction(state, luaopen_string); lua_pushstring(state, LUA_STRLIBNAME); lua_call(state, 1, 0);
 	debugLog("Lua Android: string library opened");
 	debugLog("Lua Android: opening math library");
-	lua_pushcfunction(state, luaopen_math); lua_pushstring(state, LUA_MATHLIBNAME); lua_call(state, 1, 0);
+	debugLog("Lua Android: math checkpoint 1 before push function");
+	lua_pushcfunction(state, luaopen_math);
+	debugLog("Lua Android: math checkpoint 2 after push function");
+	lua_pushstring(state, LUA_MATHLIBNAME);
+	debugLog("Lua Android: math checkpoint 3 before lua_call");
+	lua_call(state, 1, 0);
+	debugLog("Lua Android: math checkpoint 4 after lua_call");
 	debugLog("Lua Android: math library opened");
 	debugLog("Lua Android: opening debug library");
 	lua_pushcfunction(state, luaopen_debug); lua_pushstring(state, LUA_DBLIBNAME); lua_call(state, 1, 0);

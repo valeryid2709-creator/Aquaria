@@ -32,7 +32,7 @@ android {
                 arguments "-DANDROID_STL=c++_shared",
                           "-DAQUARIA_USE_VFS=ON",
                           "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
-                cppFlags "-std=c++11"
+                cppFlags "-std=c++11 -fno-omit-frame-pointer -funwind-tables"
             }
         }
     }

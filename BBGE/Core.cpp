@@ -3619,7 +3619,11 @@ void Core::pollEvents()
 
 		if (mouse.buttonsEnabled)
 		{
+#ifdef __ANDROID__
+			mouse.buttons.left = gAquariaTouchPressed ? DOWN : (mousestate & SDL_BUTTON(1) ? DOWN : UP);
+#else
 			mouse.buttons.left		= mousestate & SDL_BUTTON(1)?DOWN:UP;
+#endif
 			mouse.buttons.right		= mousestate & SDL_BUTTON(3)?DOWN:UP;
 			mouse.buttons.middle	= mousestate & SDL_BUTTON(2)?DOWN:UP;
 

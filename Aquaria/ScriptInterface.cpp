@@ -38,6 +38,7 @@ extern "C"
 #include "AfterEffect.h"
 #include "PathFinding.h"
 #include <algorithm>
+#include <cstdlib>
 #include "Gradient.h"
 
 #include "../BBGE/MathFunctions.h"
@@ -11137,6 +11138,7 @@ ScriptInterface::ScriptInterface()
 
 void ScriptInterface::init()
 {
+	debugLog("ScriptInterface::init checkpoint 1: enter");
 	bool devmode = dsq->isDeveloperKeys();
 
 	// Everything on in dev mode, everything off otherwise.
@@ -11145,9 +11147,14 @@ void ScriptInterface::init()
 	complainOnUndefLocal = devmode;
 
 	allowUnsafeFunctions = dsq->user.system.allowDangerousScriptFunctions;
+	debugLog("ScriptInterface::init checkpoint 2: options configured");
 
 	if (!baseState)
+	{
+		debugLog("ScriptInterface::init checkpoint 3: before createLuaVM");
 		baseState = createLuaVM();
+		debugLog(baseState ? "ScriptInterface::init checkpoint 4: Lua VM created" : "ScriptInterface::init checkpoint 4: Lua VM creation failed");
+	}
 }
 
 void ScriptInterface::reset()
@@ -11162,10 +11169,38 @@ void *ScriptInterface::the_alloc(void *ud, void *ptr, size_t osize, size_t nsize
 	return this_->_sballoc.Alloc(ptr, nsize, osize);
 }
 
+#if defined(__ANDROID__)
+static void *androidLuaAlloc(void *ud, void *ptr, size_t osize, size_t nsize)
+{
+	(void)ud;
+	(void)osize;
+	if (nsize == 0)
+	{
+		free(ptr);
+		return NULL;
+	}
+	return realloc(ptr, nsize);
+}
+#endif
+
 lua_State *ScriptInterface::createLuaVM()
 {
-	lua_State *state = lua_newstate(the_alloc, this);	/* opens Lua */
+	debugLog("ScriptInterface::createLuaVM checkpoint 1: before lua_newstate");
+#if defined(__ANDROID__)
+	// Lua's custom small-block allocator uses assumptions that are not needed
+	// on Android. Use the C runtime allocator there to avoid ABI/alignment issues.
+	lua_State *state = lua_newstate(androidLuaAlloc, NULL);
+#else
+	lua_State *state = lua_newstate(the_alloc, this);
+#endif
+	if (!state)
+	{
+		debugLog("ScriptInterface::createLuaVM: lua_newstate returned null");
+		return NULL;
+	}
+	debugLog("ScriptInterface::createLuaVM checkpoint 2: lua_newstate completed");
 	luaL_openlibs(state);
+	debugLog("ScriptInterface::createLuaVM checkpoint 3: luaL_openlibs completed");
 
 	if(!allowUnsafeFunctions)
 	{
@@ -11177,6 +11212,7 @@ lua_State *ScriptInterface::createLuaVM()
 		lua_setglobal(state, "package");
 	}
 
+	debugLog("ScriptInterface::createLuaVM checkpoint 4: before script tables");
 	// Set up various tables for state management:
 
 	// -- Interface function tables for each script file.
@@ -11199,6 +11235,7 @@ lua_State *ScriptInterface::createLuaVM()
 	lua_newtable(state);
 	lua_setglobal(state, "_threadtable");
 
+	debugLog("ScriptInterface::createLuaVM checkpoint 5: before function registration");
 	// Register all custom functions and constants.
 	for (unsigned int i = 0; i < sizeof(luaFunctionTable)/sizeof(*luaFunctionTable); i++)
 	{
@@ -11210,6 +11247,7 @@ lua_State *ScriptInterface::createLuaVM()
 		lua_setglobal(state, luaConstantTable[i].name);
 	}
 
+	debugLog("ScriptInterface::createLuaVM checkpoint 6: function and constant registration completed");
 	// Add hooks to monitor global get/set operations if requested.
 	if (complainOnGlobalVar)
 	{
@@ -11225,6 +11263,7 @@ lua_State *ScriptInterface::createLuaVM()
 	// In case a script errors outside of any protected environment, report and exit.
 	lua_atpanic(state, l_panicHandler);
 
+	debugLog("ScriptInterface::createLuaVM checkpoint 7: before Lua metatables");
 	// Register Lua classes
 	luaL_newmetatable(state, "pathfinder");
 	lua_pushliteral(state, "__gc");
@@ -11232,6 +11271,7 @@ lua_State *ScriptInterface::createLuaVM()
 	lua_settable(state, -3);
 	lua_pop(state, 1);
 
+	debugLog("ScriptInterface::createLuaVM checkpoint 8: Lua VM initialization complete");
 	// All done, return the new state.
 	return state;
 }

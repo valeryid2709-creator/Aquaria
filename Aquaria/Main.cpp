@@ -92,9 +92,30 @@ static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
         aquariaWriteHex(fd, "PC: ", pc);
         aquariaWriteHex(fd, "LR: ", lr);
         aquariaWriteHex(fd, "SP: ", sp);
-        aquariaWriteHex(fd, "Module base: ", aquariaModuleBase);
-        if (pc >= aquariaModuleBase && aquariaModuleBase != 0)
-            aquariaWriteHex(fd, "PC offset: ", pc - aquariaModuleBase);
+        Dl_info pcInfo;
+        if (pc != 0 && dladdr((void *)pc, &pcInfo) != 0)
+        {
+            if (pcInfo.dli_fname)
+            {
+                static const char moduleLabel[] = "PC module: ";
+                (void)write(fd, moduleLabel, sizeof(moduleLabel) - 1);
+                size_t len = 0; while (pcInfo.dli_fname[len]) ++len;
+                (void)write(fd, pcInfo.dli_fname, len);
+                (void)write(fd, "\n", 1);
+            }
+            if (pcInfo.dli_sname)
+            {
+                static const char symbolLabel[] = "PC symbol: ";
+                (void)write(fd, symbolLabel, sizeof(symbolLabel) - 1);
+                size_t len = 0; while (pcInfo.dli_sname[len]) ++len;
+                (void)write(fd, pcInfo.dli_sname, len);
+                (void)write(fd, "\n", 1);
+            }
+            if (pcInfo.dli_saddr)
+                aquariaWriteHex(fd, "PC symbol offset: ", pc - (uintptr_t)pcInfo.dli_saddr);
+            if (pcInfo.dli_fbase)
+                aquariaWriteHex(fd, "PC module offset: ", pc - (uintptr_t)pcInfo.dli_fbase);
+        }
         static const char footer[] = "=== END NATIVE CRASH ===\n";
         (void)write(fd, footer, sizeof(footer) - 1);
         (void)close(fd);

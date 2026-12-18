@@ -28,6 +28,16 @@ public final class DataImportActivity extends Activity {
     private static final int REQUEST_GAME_FOLDER = 4102;
     private static final int MAX_SEARCH_DEPTH = 3;
     private TextView status;
+    private TextView launchStatus;
+    private boolean gameWasLaunched = false;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (gameWasLaunched && launchStatus != null) {
+            launchStatus.setText("Игровой процесс завершился. Лаунчер работает отдельно — можно посмотреть журнал или попробовать снова.");
+        }
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -62,6 +72,13 @@ public final class DataImportActivity extends Activity {
         LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(-1, -2);
         infoParams.topMargin = dp(18);
         layout.addView(info, infoParams);
+        launchStatus = new TextView(this);
+        launchStatus.setText("Игровой движок запускается отдельно: при его аварийном завершении лаунчер останется открыт.");
+        launchStatus.setTextSize(14);
+        launchStatus.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams launchStatusParams = new LinearLayout.LayoutParams(-1, -2);
+        launchStatusParams.topMargin = dp(14);
+        layout.addView(launchStatus, launchStatusParams);
         Button start = new Button(this);
         start.setText("Запустить Aquaria");
         start.setOnClickListener(v -> launchGame());
@@ -397,8 +414,11 @@ public final class DataImportActivity extends Activity {
     }
 
     private void launchGame() {
+        gameWasLaunched = true;
+        if (launchStatus != null) launchStatus.setText("Aquaria запущена в отдельном процессе. Если движок аварийно завершится, лаунчер останется доступен.");
         startActivity(new Intent(this, SDLActivity.class));
-        finish();
+        // Keep the launcher underneath SDLActivity. The game runs in :game,
+        // so a native crash cannot terminate this launcher process.
     }
 
     private static final class GameFolder {

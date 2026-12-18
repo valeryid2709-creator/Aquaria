@@ -600,7 +600,13 @@ void UserSettings::apply()
 	core->joystick.deadZone2 = control.s2dead;
 	debugLog("UserSettings::apply checkpoint 8: joystick settings applied");
 
+	#if defined(__ANDROID__)
+	// Keep the startup journal available even when the user's gameplay debug
+	// logging preference is disabled; the Android launcher shares this log.
+	core->debugLogActive = true;
+#else
 	core->debugLogActive = system.debugLogOn;
+#endif
 	debugLog("UserSettings::apply checkpoint 9: debug logging flag applied");
 
 	if (dsq->game)

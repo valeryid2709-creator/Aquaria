@@ -27,6 +27,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <unistd.h>
 #include <stdint.h>
 #include <ucontext.h>
+#include <sys/types.h>
+#include <sys/syscall.h>
 
 static void aquariaWriteHex(int fd, const char *label, uintptr_t value)
 {
@@ -50,6 +52,24 @@ static void aquariaWriteHex(int fd, const char *label, uintptr_t value)
     (void)write(fd, buffer, p);
 }
 
+
+static void aquariaAppendProcFile(int outFd, const char *path, const char *heading)
+{
+    int inFd = open(path, O_RDONLY);
+    if (inFd < 0) return;
+    size_t h = 0;
+    while (heading[h]) ++h;
+    (void)write(outFd, "\\n--- ", 5);
+    (void)write(outFd, heading, h);
+    (void)write(outFd, " ---\\n", 5);
+    char chunk[2048];
+    ssize_t count;
+    while ((count = read(inFd, chunk, sizeof(chunk))) > 0)
+        (void)write(outFd, chunk, (size_t)count);
+    (void)write(outFd, "\\n", 1);
+    (void)close(inFd);
+}
+
 static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
 {
     int fd = open("debug.log", O_WRONLY | O_CREAT | O_APPEND, 0600);
@@ -70,7 +90,16 @@ static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
         size_t n = 0; while (signalName[n]) ++n;
         (void)write(fd, signalName, n);
         (void)write(fd, "\n", 1);
-        if (info) aquariaWriteHex(fd, "Fault address: ", (uintptr_t)info->si_addr);
+        if (info)
+        {
+            aquariaWriteHex(fd, "Fault address: ", (uintptr_t)info->si_addr);
+            aquariaWriteHex(fd, "Signal code: ", (uintptr_t)info->si_code);
+            aquariaWriteHex(fd, "Signal errno: ", (uintptr_t)info->si_errno);
+        }
+        aquariaWriteHex(fd, "Process ID: ", (uintptr_t)getpid());
+#ifdef SYS_gettid
+        aquariaWriteHex(fd, "Thread ID: ", (uintptr_t)syscall(SYS_gettid));
+#endif
 
         uintptr_t pc = 0, lr = 0, sp = 0;
         if (context)
@@ -89,6 +118,25 @@ static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
         aquariaWriteHex(fd, "PC: ", pc);
         aquariaWriteHex(fd, "LR: ", lr);
         aquariaWriteHex(fd, "SP: ", sp);
+#if defined(__aarch64__)
+        if (context) {
+            ucontext_t *uc = (ucontext_t *)context;
+            for (int i = 0; i < 31; ++i) {
+                char label[8] = {'X', (char)('0' + (i / 10)), (char)('0' + (i % 10)), ':', ' ', 0};
+                aquariaWriteHex(fd, label, (uintptr_t)uc->uc_mcontext.regs[i]);
+            }
+        }
+#elif defined(__arm__)
+        if (context) {
+            ucontext_t *uc = (ucontext_t *)context;
+            for (int i = 0; i < 16; ++i) {
+                char label[8] = {'R', (char)('0' + (i / 10)), (char)('0' + (i % 10)), ':', ' ', 0};
+                aquariaWriteHex(fd, label, (uintptr_t)uc->uc_mcontext.arm_r[i]);
+            }
+        }
+#endif
+        aquariaAppendProcFile(fd, "/proc/self/status", "PROCESS STATUS");
+        aquariaAppendProcFile(fd, "/proc/self/maps", "PROCESS MEMORY MAPS");
         static const char footer[] = "=== END NATIVE CRASH ===\n";
         (void)write(fd, footer, sizeof(footer) - 1);
         (void)close(fd);

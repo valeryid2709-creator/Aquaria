@@ -72,7 +72,11 @@ protected:
 		//printf("_OnRequestDone(): %s\n", r.resource.c_str());
 		if(data->fp)
 		{
-			fclose(data->fp);
+			if (fclose(data->fp) != 0)
+			{
+				perror("SOCKET: Failed to flush downloaded file");
+				data->fail = true;
+			}
 			data->fp = NULL;
 		}
 		const bool httpSuccess = (GetStatusCode() == minihttp::HTTP_OK);

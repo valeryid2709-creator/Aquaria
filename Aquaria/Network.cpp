@@ -147,6 +147,7 @@ protected:
 
 // for first-time init, and signal to shut down worker thread
 static std::atomic<bool> netUp(false);
+static std::atomic<int> netInitStatus(0);
 
 // Used when sending a HTTP request
 static std::string userAgent;
@@ -187,6 +188,7 @@ static bool init()
 
 	if(!worker)
 	{
+		netInitStatus.store(0);
 		netUp.store(true);
 #ifdef BBGE_BUILD_SDL2
 		worker = SDL_CreateThread(_NetworkWorkerThread, "network", NULL);
@@ -197,6 +199,16 @@ static bool init()
 		{
 			netUp.store(false);
 			fprintf(stderr, "NETWORK: Failed to create worker thread\n");
+			return false;
+		}
+		// Wait until the worker has initialized its networking backend before
+		// allowing download() to enqueue a request.
+		while (netInitStatus.load() == 0)
+			SDL_Delay(1);
+		if (netInitStatus.load() < 0)
+		{
+			SDL_WaitThread(worker, NULL);
+			worker = NULL;
 			return false;
 		}
 	}
@@ -263,6 +275,7 @@ static int _NetworkWorkerThread(void *)
 	// I vaguely remember this could cause trouble on win32 otherwise. -- fg
 	if(!InitNetwork())
 	{
+		netInitStatus.store(-1);
 		netUp.store(false);
 		fprintf(stderr, "NETWORK: Failed to init network\\n");
 		RequestData *pending = NULL;
@@ -274,6 +287,7 @@ static int _NetworkWorkerThread(void *)
 		}
 		return -1;
 	}
+	netInitStatus.store(1);
 	RequestData *rq;
 	while(netUp.load())
 	{

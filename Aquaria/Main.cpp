@@ -30,7 +30,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 static void aquariaWriteHex(int fd, const char *label, uintptr_t value)
 {
-    char buffer[2 + sizeof(uintptr_t) * 2 + 1];
+    char buffer[96];
     size_t p = 0;
     while (*label) buffer[p++] = *label++;
     buffer[p++] = '0';

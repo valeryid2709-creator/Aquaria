@@ -168,10 +168,10 @@ static void aquariaWriteStartupMarker()
 {
     int fd = open("debug.log", O_WRONLY | O_CREAT | O_APPEND, 0600);
     if (fd < 0) return;
-    static const char header[] = "\\n=== AQUARIA NATIVE START ===\\n";
+    static const char header[] = "\n=== AQUARIA NATIVE START ===\n";
     (void)write(fd, header, sizeof(header) - 1);
     aquariaWriteHex(fd, "Process ID: ", (uintptr_t)getpid());
-    (void)write(fd, "Build date: " __DATE__ " " __TIME__ "\\n", sizeof("Build date: " __DATE__ " " __TIME__ "\\n") - 1);
+    (void)write(fd, "Build date: " __DATE__ " " __TIME__ "\n", sizeof("Build date: " __DATE__ " " __TIME__ "\\n") - 1);
     (void)close(fd);
 }
 static void installAquariaCrashDiagnostics()

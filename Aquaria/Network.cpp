@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 #include <cassert>
+#include <atomic>
 #include "SDL.h"
 
 using namespace minihttp;
@@ -74,7 +75,8 @@ protected:
 			fclose(data->fp);
 			data->fp = NULL;
 		}
-		if(data->tempFilename != data->finalFilename)
+		const bool httpSuccess = (GetStatusCode() == minihttp::HTTP_OK);
+		if (!data->fail && httpSuccess && data->tempFilename != data->finalFilename)
 		{
 			if(rename(data->tempFilename.c_str(), data->finalFilename.c_str()))
 			{
@@ -82,8 +84,12 @@ protected:
 				data->fail = true;
 			}
 		}
+		else if (!httpSuccess || data->fail)
+		{
+			remove(data->tempFilename.c_str());
+		}
 		data->_th_finished = true;
-		data->_th_aborted = (GetStatusCode() != minihttp::HTTP_OK);
+		data->_th_aborted = (!httpSuccess || data->fail);
 		notifyRequests.push(RequestDataHolder(data));
 	}
 
@@ -98,18 +104,34 @@ protected:
 		}*/
 		const Request& r = GetCurrentRequest();
 		RequestData *data = (RequestData*)(r.user);
-		if(!data->fp && !data->fail)
+		if (data->fail)
+			return;
+		if (!data->fp)
 		{
 			data->fp = fopen(data->tempFilename.c_str(), "wb");
-			if(!data->fp)
+			if (!data->fp)
 			{
-				fprintf(stderr, "SOCKET: Failed to save %u bytes, file not open", size);
+				fprintf(stderr, "SOCKET: Failed to open download file for writing: %s\n",
+				        data->tempFilename.c_str());
 				data->fail = true;
-				// TODO: and now?
+				data->_th_aborted = true;
+				notifyRequests.push(RequestDataHolder(data));
 				return;
 			}
 		}
-		fwrite(buf, 1, size, data->fp);
+		const size_t written = fwrite(buf, 1, size, data->fp);
+		if (written != size)
+		{
+			fprintf(stderr, "SOCKET: Short write while saving download: %s\n",
+			        data->tempFilename.c_str());
+			data->fail = true;
+			data->_th_aborted = true;
+			fclose(data->fp);
+			data->fp = NULL;
+			remove(data->tempFilename.c_str());
+			notifyRequests.push(RequestDataHolder(data));
+			return;
+		}
 		data->_th_recvd += size;
 		data->_th_total = GetContentLen(); // 0 if chunked transfer encoding is used.
 		notifyRequests.push(RequestDataHolder(data));
@@ -117,7 +139,7 @@ protected:
 };
 
 // for first-time init, and signal to shut down worker thread
-static volatile bool netUp = false;
+static std::atomic<bool> netUp(false);
 
 // Used when sending a HTTP request
 static std::string userAgent;
@@ -130,10 +152,10 @@ static LockedQueue<RequestData*> RQ;
 
 static int _NetworkWorkerThread(void *); // pre-decl
 
-static void init()
+static bool init()
 {
-	if(netUp)
-		return;
+	if(worker)
+		return netUp.load();
 
 	puts("NETWORK: Init");
 
@@ -158,19 +180,27 @@ static void init()
 
 	if(!worker)
 	{
+		netUp.store(true);
 #ifdef BBGE_BUILD_SDL2
 		worker = SDL_CreateThread(_NetworkWorkerThread, "network", NULL);
 #else
 		worker = SDL_CreateThread(_NetworkWorkerThread, NULL);
 #endif
+		if (!worker)
+		{
+			netUp.store(false);
+			fprintf(stderr, "NETWORK: Failed to create worker thread\n");
+			return false;
+		}
 	}
+	return true;
 }
 
 void shutdown()
 {
-	if(netUp)
+	if(worker)
 	{
-		netUp = false;
+		netUp.store(false);
 		puts("NETWORK: Waiting for thread to exit...");
 		SDL_WaitThread(worker, NULL);
 		worker = NULL;
@@ -217,14 +247,15 @@ static int _NetworkWorkerThread(void *)
 {
 	// Init & shutdown networking from the same thread.
 	// I vaguely remember this could cause trouble on win32 otherwise. -- fg
-	if(!(netUp = InitNetwork()))
+	if(!InitNetwork())
 	{
+		netUp.store(false);
 		fprintf(stderr, "NETWORK: Failed to init network\n");
 		return -1;
 	}
 
 	RequestData *rq;
-	while(netUp)
+	while(netUp.load())
 	{
 		while(RQ.pop(rq))
 		{
@@ -244,15 +275,18 @@ static int _NetworkWorkerThread(void *)
 
 void download(RequestData *rq)
 {
-	init();
+	if (!init())
+	{
+		rq->fail = true;
+		rq->_th_aborted = true;
+		notifyRequests.push(RequestDataHolder(rq));
+		return;
+	}
 	RQ.push(rq);
 }
 
 void update()
 {
-	if(!netUp)
-		return;
-
 	RequestDataHolder h;
 	while(notifyRequests.pop(h))
 		h.rq->notify(h.ev, h.recvd, h.total);

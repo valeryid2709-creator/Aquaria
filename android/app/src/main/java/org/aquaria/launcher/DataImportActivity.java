@@ -106,11 +106,11 @@ public final class DataImportActivity extends Activity {
             String line;
             while ((line = reader.readLine()) != null) lines.add(line);
             int start = Math.max(0, lines.size() - 140);
-            content.append("AQUARIA COMPACT DIAGNOSTIC REPORT\\n");
-            content.append("Total log lines: ").append(lines.size()).append("\\n");
-            content.append("--- LAST ").append(lines.size() - start).append(" LINES ---\\n");
-            for (int i = start; i < lines.size(); i++) content.append(lines.get(i)).append('\\n');
-            content.append("--- END REPORT ---\\n");
+            content.append("AQUARIA COMPACT DIAGNOSTIC REPORT\n");
+            content.append("Total log lines: ").append(lines.size()).append("\n");
+            content.append("--- LAST ").append(lines.size() - start).append(" LINES ---\n");
+            for (int i = start; i < lines.size(); i++) content.append(lines.get(i)).append('\n');
+            content.append("--- END REPORT ---\n");
         } catch (Exception e) {
             android.widget.Toast.makeText(this, "Не удалось прочитать журнал: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
             return;

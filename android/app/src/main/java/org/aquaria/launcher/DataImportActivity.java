@@ -15,6 +15,7 @@ import android.widget.TextView;
 import android.widget.Switch;
 
 import org.libsdl.app.SDLActivity;
+import androidx.core.content.FileProvider;
 
 import java.io.BufferedInputStream;
 import java.io.File;
@@ -194,7 +195,7 @@ public final class DataImportActivity extends Activity {
 
         report.append("\n=== APP / PROCESS ===\n");
         report.append("Package: ").append(getPackageName()).append('\n');
-        report.append("App process: ").append(android.app.Application.getProcessName()).append('\n');
+        report.append("App process: ").append(android.os.Build.VERSION.SDK_INT >= 28 ? android.app.Application.getProcessName() : getPackageName()).append('\n');
         try {
             android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             report.append("Version name: ").append(pi.versionName).append('\n');
@@ -278,11 +279,19 @@ public final class DataImportActivity extends Activity {
             return;
         }
 
-        Intent send = new Intent(Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "Aquaria full diagnostic v4");
-        send.putExtra(Intent.EXTRA_TEXT, report.toString());
-        startActivity(Intent.createChooser(send, "Отправить полный отчёт Aquaria"));
+        try {
+            Uri reportUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", reportFile);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, "Aquaria full diagnostic v4");
+            send.putExtra(Intent.EXTRA_TEXT, "Полный отчёт запуска Aquaria приложен отдельным TXT-файлом без обрезания.");
+            send.putExtra(Intent.EXTRA_STREAM, reportUri);
+            send.setClipData(android.content.ClipData.newUri(getContentResolver(), "Aquaria diagnostic", reportUri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, "Отправить полный отчёт Aquaria"));
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "Отчёт сохранён, но не удалось открыть отправку: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     private void appendStorage(StringBuilder out, File path) {

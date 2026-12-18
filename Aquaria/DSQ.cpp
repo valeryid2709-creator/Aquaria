@@ -316,38 +316,70 @@ void DSQ::loadElementEffects()
 	InStream inFile(fn.c_str());
 	elementEffects.clear();
 	std::string line;
+	int loadedCount = 0;
+	int skippedAlphaCount = 0;
 	while (std::getline(inFile, line))
 	{
-		debugLog("Line: " + line);
 		std::istringstream is(line);
-		ElementEffect e;
+		ElementEffect e = {};
 		int efxType = EFX_NONE;
-		int idx;
+		int idx = -1;
 		std::string type;
-		is >> idx >> type;
+		if (!(is >> idx >> type))
+			continue;
+
 		if (type == "EFX_SEGS")
 		{
 			efxType = EFX_SEGS;
-			is >> e.segsx >> e.segsy >> e.segs_dgox >> e.segs_dgoy >> e.segs_dgmx >> e.segs_dgmy >> e.segs_dgtm >> e.segs_dgo;
+			if (!(is >> e.segsx >> e.segsy >> e.segs_dgox >> e.segs_dgoy >> e.segs_dgmx >> e.segs_dgmy >> e.segs_dgtm >> e.segs_dgo))
+			{
+				debugLog("ANDROID_DIAG: invalid EFX_SEGS line idx=" + std::to_string(idx));
+				continue;
+			}
 		}
 		else if (type == "EFX_WAVY")
 		{
-			debugLog("loading wavy");
 			efxType = EFX_WAVY;
-			is >> e.segsy >> e.wavy_radius >> e.wavy_flip;
-			// >> e.wavy_min >> e.wavy_max >> e.wavy_flip;
+			if (!(is >> e.segsy >> e.wavy_radius >> e.wavy_flip))
+			{
+				debugLog("ANDROID_DIAG: invalid EFX_WAVY line idx=" + std::to_string(idx));
+				continue;
+			}
 		}
 		else if (type == "EFX_ALPHA")
 		{
+#ifdef __ANDROID__
+			// Diagnostic isolation: this legacy interpolation effect is the last
+			// operation recorded before the Android startup abort. Keep other
+			// effects enabled while bypassing EFX_ALPHA on Android for this build.
+			++skippedAlphaCount;
+			debugLog("ANDROID_DIAG: bypass EFX_ALPHA idx=" + std::to_string(idx));
+			continue;
+#else
 			efxType = EFX_ALPHA;
-			float to_x, time, loop, pingPong, ease;
-			is >> e.blendType >> e.alpha.x >> to_x >> time >> loop >> pingPong >> ease;
-			e.alpha.interpolateTo(to_x, time, loop, pingPong, ease);
+			float to_x = 0, time = 0;
+			int loop = 0, pingPong = 0, ease = 0;
+			if (!(is >> e.blendType >> e.alpha.x >> to_x >> time >> loop >> pingPong >> ease))
+			{
+				debugLog("Invalid EFX_ALPHA line idx=" + std::to_string(idx));
+				continue;
+			}
+			e.alpha.interpolateTo(to_x, time, loop, pingPong != 0, ease != 0);
+#endif
 		}
+		else
+		{
+			debugLog("ANDROID_DIAG: unknown element effect idx=" + std::to_string(idx));
+			continue;
+		}
+
 		e.type = efxType;
 		elementEffects.push_back(e);
+		++loadedCount;
 	}
 	inFile.close();
+	debugLog("ANDROID_DIAG: element effects loaded=" + std::to_string(loadedCount)
+		+ " skipped_alpha=" + std::to_string(skippedAlphaCount));
 }
 
 ElementEffect DSQ::getElementEffectByIndex(int e)

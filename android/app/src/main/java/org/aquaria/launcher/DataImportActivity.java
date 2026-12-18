@@ -17,6 +17,8 @@ import org.libsdl.app.SDLActivity;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.BufferedReader;
+import java.io.FileReader;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -36,10 +38,67 @@ public final class DataImportActivity extends Activity {
         if (new File(root, "data").isDirectory()
                 && new File(root, "gfx").isDirectory()
                 && new File(root, "scripts").isDirectory()) {
-            launchGame();
+            showMainScreen();
         } else {
             showImportScreen();
         }
+    }
+
+    private void showMainScreen() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        int pad = dp(24);
+        layout.setPadding(pad, pad, pad, pad);
+        TextView title = new TextView(this);
+        title.setText("Aquaria для Android — диагностика");
+        title.setTextSize(24);
+        title.setGravity(Gravity.CENTER);
+        layout.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        TextView info = new TextView(this);
+        info.setText("Ресурсы игры найдены. Если Aquaria закрывается при загрузке, отправьте журнал разработчику.");
+        info.setTextSize(16);
+        info.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(-1, -2);
+        infoParams.topMargin = dp(18);
+        layout.addView(info, infoParams);
+        Button start = new Button(this);
+        start.setText("Запустить Aquaria");
+        start.setOnClickListener(v -> launchGame());
+        LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(-1, -2);
+        startParams.topMargin = dp(22);
+        layout.addView(start, startParams);
+        Button logs = new Button(this);
+        logs.setText("Поделиться журналом запуска");
+        logs.setOnClickListener(v -> shareDiagnostics());
+        LinearLayout.LayoutParams logParams = new LinearLayout.LayoutParams(-1, -2);
+        logParams.topMargin = dp(10);
+        layout.addView(logs, logParams);
+        setContentView(layout);
+    }
+
+    private void shareDiagnostics() {
+        File logFile = new File(getFilesDir(), "debug.log");
+        if (!logFile.isFile()) {
+            android.widget.Toast.makeText(this, "Журнал пока не создан. Сначала запустите игру.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        StringBuilder content = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new FileReader(logFile))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                content.append(line).append((char) 10);
+                if (content.length() > 60000) content.delete(0, content.length() - 60000);
+            }
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "Не удалось прочитать журнал: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Aquaria Android startup log");
+        send.putExtra(Intent.EXTRA_TEXT, content.toString());
+        startActivity(Intent.createChooser(send, "Отправить журнал Aquaria"));
     }
 
     private void showImportScreen() {
@@ -69,6 +128,10 @@ public final class DataImportActivity extends Activity {
         LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, -2);
         buttonParams.topMargin = dp(24);
         layout.addView(choose, buttonParams);
+        Button logs = new Button(this);
+        logs.setText("Поделиться журналом запуска");
+        logs.setOnClickListener(v -> shareDiagnostics());
+        layout.addView(logs, new LinearLayout.LayoutParams(-1, -2));
         setContentView(layout);
     }
 

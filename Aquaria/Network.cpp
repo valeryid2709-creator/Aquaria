@@ -250,10 +250,16 @@ static int _NetworkWorkerThread(void *)
 	if(!InitNetwork())
 	{
 		netUp.store(false);
-		fprintf(stderr, "NETWORK: Failed to init network\n");
+		fprintf(stderr, "NETWORK: Failed to init network\\n");
+		RequestData *pending = NULL;
+		while (RQ.pop(pending))
+		{
+			pending->fail = true;
+			pending->_th_aborted = true;
+			notifyRequests.push(RequestDataHolder(pending));
+		}
 		return -1;
 	}
-
 	RequestData *rq;
 	while(netUp.load())
 	{

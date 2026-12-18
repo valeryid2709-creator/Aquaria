@@ -2,7 +2,7 @@ name: Android ARM64 build
 
 on:
   push:
-    branches: [android-arm64]
+    branches: [android-arm64, android-arm64-fixes]
   pull_request:
     branches: [android-arm64]
   workflow_dispatch:

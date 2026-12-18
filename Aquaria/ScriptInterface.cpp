@@ -11170,6 +11170,12 @@ void *ScriptInterface::the_alloc(void *ud, void *ptr, size_t osize, size_t nsize
 }
 
 #if defined(__ANDROID__)
+extern "C" void aquariaLuaDebugLog(const char *message)
+{
+	if (message != NULL)
+		debugLog(std::string("Lua Android native: ") + message);
+}
+
 static void *androidLuaAlloc(void *ud, void *ptr, size_t osize, size_t nsize)
 {
 	(void)ud;

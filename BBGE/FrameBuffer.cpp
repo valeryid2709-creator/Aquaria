@@ -148,7 +148,15 @@ bool FrameBuffer::init(int width, int height, bool fitToScreen, GLint filter)
 	h=height;
 
 #ifdef BBGE_BUILD_OPENGL
-	char *ext = (char*)glGetString( GL_EXTENSIONS );
+	const GLubyte *extensionBytes = glGetString(GL_EXTENSIONS);
+	if (!extensionBytes)
+	{
+		debugLog("OpenGL extension list is unavailable; disabling framebuffer effects");
+		inited = false;
+		enabled = false;
+		return false;
+	}
+	const char *ext = reinterpret_cast<const char *>(extensionBytes);
 
 	std::ostringstream os;
 	os << "Loading EXT_framebuffer_object (" << w << ", " << h << ")";

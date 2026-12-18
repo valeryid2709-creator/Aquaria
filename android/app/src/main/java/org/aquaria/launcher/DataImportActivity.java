@@ -24,18 +24,21 @@ import java.util.List;
 
 public final class DataImportActivity extends Activity {
     private static final int REQUEST_GAME_FOLDER = 4102;
-    private static final int MAX_SEARCH_DEPTH = 2;
+    private static final int MAX_SEARCH_DEPTH = 3;
     private TextView status;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        File gameData = new File(getFilesDir(), "data");
-        if (gameData.isDirectory() && hasChildren(gameData)) {
+        File root = getFilesDir();
+        // Older builds copied only data/. Force a full import if sibling game assets are absent.
+        if (new File(root, "data").isDirectory()
+                && new File(root, "gfx").isDirectory()
+                && new File(root, "scripts").isDirectory()) {
             launchGame();
-            return;
+        } else {
+            showImportScreen();
         }
-        showImportScreen();
     }
 
     private void showImportScreen() {
@@ -52,7 +55,7 @@ public final class DataImportActivity extends Activity {
         layout.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         status = new TextView(this);
-        status.setText("Выберите папку Aquaria или папку, внутри которой находится папка игры. Лаунчер скопирует только игровые файлы из data, не трогая остальные папки и архивы.");
+        status.setText("Выберите корневую папку распакованной Aquaria. Лаунчер скопирует всю папку игры: data, gfx, scripts, музыку, звуки и остальные ресурсы.");
         status.setTextSize(16);
         status.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(-1, -2);
@@ -65,7 +68,6 @@ public final class DataImportActivity extends Activity {
         LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, -2);
         buttonParams.topMargin = dp(24);
         layout.addView(choose, buttonParams);
-
         setContentView(layout);
     }
 
@@ -83,65 +85,61 @@ public final class DataImportActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_GAME_FOLDER || resultCode != RESULT_OK || data == null) {
-            return;
-        }
-
+        if (requestCode != REQUEST_GAME_FOLDER || resultCode != RESULT_OK || data == null) return;
         Uri treeUri = data.getData();
-        if (treeUri == null) {
-            return;
-        }
+        if (treeUri == null) return;
 
         try {
             getContentResolver().takePersistableUriPermission(
                     treeUri, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (Exception ignored) {
-            // The temporary read grant is sufficient for this import.
-        }
+        } catch (Exception ignored) { }
 
         ProgressDialog progress = new ProgressDialog(this);
         progress.setTitle("Установка Aquaria");
         progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
         progress.setMax(100);
         progress.setProgress(0);
-        progress.setMessage("Поиск папки data… 0%");
+        progress.setMessage("Поиск папки игры… 0%");
         progress.setIndeterminate(false);
         progress.setCancelable(false);
         progress.show();
 
         new Thread(() -> {
             String error = null;
-            File staging = new File(getFilesDir(), "data.importing");
+            File staging = new File(getFilesDir(), "game.importing");
             try {
                 deleteRecursively(staging);
-                String dataId = findDataFolder(treeUri,
-                        DocumentsContract.getTreeDocumentId(treeUri), MAX_SEARCH_DEPTH);
-                if (dataId == null) {
-                    throw new Exception("Папка data не найдена. Выберите распакованную папку Aquaria, а не сам архив.");
+                String selectedId = DocumentsContract.getTreeDocumentId(treeUri);
+                GameFolder game = findGameFolder(treeUri, selectedId, MAX_SEARCH_DEPTH);
+                if (game == null) {
+                    throw new Exception("Не найдена папка data. Выберите папку Aquaria или папку, внутри которой она находится.");
                 }
 
-                // Calculate the total first so the percentage reflects real copy progress.
-                CopyStats stats = calculateStats(treeUri, dataId);
-                if (stats.totalFiles == 0) {
-                    throw new Exception("В папке data не найдено файлов игры.");
-                }
+                // Copy the directory containing data/, not data/ alone. Aquaria loads
+                // gfx/, scripts/, mus/, sfx/, vox/ and other paths relative to its root.
+                CopyStats stats = calculateStats(treeUri, game.rootDocumentId);
+                if (stats.totalFiles == 0) throw new Exception("В найденной папке игры нет файлов.");
                 int[] lastPercent = new int[] { -1 };
                 publishProgress(progress, 0, lastPercent);
-
-                // Copy only the actual game data, not the selected parent or sibling files.
-                copyDirectory(treeUri, dataId, staging, stats,
+                copyDirectory(treeUri, game.rootDocumentId, staging, stats,
                         new long[] { 0 }, new long[] { 0 }, lastPercent, progress);
 
-                if (!hasChildren(staging)) {
-                    throw new Exception("Папка data оказалась пустой. Возможно, выбрана не та папка игры.");
+                if (!new File(staging, "data").isDirectory()
+                        || !new File(staging, "gfx").isDirectory()) {
+                    throw new Exception("Скопирована не полная папка игры: не найдены data/ и gfx/. Выберите именно корневую папку Aquaria.");
                 }
 
                 publishProgress(progress, 99, lastPercent);
-                File destination = new File(getFilesDir(), "data");
-                deleteRecursively(destination);
-                if (!staging.renameTo(destination)) {
-                    throw new Exception("Не удалось завершить установку игровых файлов во внутреннюю память.");
+                File destination = getFilesDir();
+                // Replace game assets only after the staging copy has passed validation.
+                for (File child : staging.listFiles()) {
+                    File target = new File(destination, child.getName());
+                    deleteRecursively(target);
+                    if (!child.renameTo(target)) {
+                        throw new Exception("Не удалось установить ресурс " + child.getName());
+                    }
                 }
+                deleteRecursively(staging);
                 publishProgress(progress, 100, lastPercent);
             } catch (Exception e) {
                 error = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -153,31 +151,27 @@ public final class DataImportActivity extends Activity {
                 progress.dismiss();
                 if (resultError != null) {
                     status.setText("Не удалось импортировать игру:\n" + resultError
-                            + "\n\nПроверьте, что архив полностью распакован и внутри data находятся файлы игры.");
+                            + "\n\nНужна полностью распакованная папка Aquaria, а не архив.");
                 } else {
                     launchGame();
                 }
             });
-        }, "AquariaDataImport").start();
+        }, "AquariaFullGameImport").start();
     }
 
-    private String findDataFolder(Uri treeUri, String documentId, int depth) throws Exception {
+    private GameFolder findGameFolder(Uri treeUri, String documentId, int depth) throws Exception {
         List<DocumentEntry> children = listChildren(treeUri, documentId);
         for (DocumentEntry entry : children) {
             if ("data".equalsIgnoreCase(entry.name)
                     && DocumentsContract.Document.MIME_TYPE_DIR.equals(entry.mimeType)) {
-                return entry.documentId;
+                return new GameFolder(documentId);
             }
         }
-        if (depth <= 0) {
-            return null;
-        }
+        if (depth <= 0) return null;
         for (DocumentEntry entry : children) {
             if (DocumentsContract.Document.MIME_TYPE_DIR.equals(entry.mimeType)) {
-                String found = findDataFolder(treeUri, entry.documentId, depth - 1);
-                if (found != null) {
-                    return found;
-                }
+                GameFolder found = findGameFolder(treeUri, entry.documentId, depth - 1);
+                if (found != null) return found;
             }
         }
         return null;
@@ -193,24 +187,15 @@ public final class DataImportActivity extends Activity {
                 DocumentsContract.Document.COLUMN_SIZE
         };
         try (Cursor cursor = getContentResolver().query(childrenUri, columns, null, null, null)) {
-            if (cursor == null) {
-                throw new Exception("Проводник Android не вернул содержимое выбранной папки.");
-            }
-            int idColumn = cursor.getColumnIndexOrThrow(
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID);
-            int nameColumn = cursor.getColumnIndexOrThrow(
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME);
-            int mimeColumn = cursor.getColumnIndexOrThrow(
-                    DocumentsContract.Document.COLUMN_MIME_TYPE);
+            if (cursor == null) throw new Exception("Android не смог прочитать содержимое выбранной папки.");
+            int idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+            int nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            int mimeColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE);
             int sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
             while (cursor.moveToNext()) {
-                long size = sizeColumn < 0 || cursor.isNull(sizeColumn)
-                        ? -1 : cursor.getLong(sizeColumn);
-                entries.add(new DocumentEntry(
-                        cursor.getString(idColumn),
-                        cursor.getString(nameColumn),
-                        cursor.getString(mimeColumn),
-                        size));
+                long size = sizeColumn < 0 || cursor.isNull(sizeColumn) ? -1 : cursor.getLong(sizeColumn);
+                entries.add(new DocumentEntry(cursor.getString(idColumn), cursor.getString(nameColumn),
+                        cursor.getString(mimeColumn), size));
             }
         }
         return entries;
@@ -233,39 +218,35 @@ public final class DataImportActivity extends Activity {
         return stats;
     }
 
-    private void copyDirectory(Uri treeUri, String documentId, File target,
-                               CopyStats stats, long[] copiedBytes, long[] copiedFiles,
-                               int[] lastPercent, ProgressDialog progress) throws Exception {
-        if (!target.exists() && !target.mkdirs()) {
+    private void copyDirectory(Uri treeUri, String documentId, File target, CopyStats stats,
+                               long[] copiedBytes, long[] copiedFiles, int[] lastPercent,
+                               ProgressDialog progress) throws Exception {
+        if (!target.exists() && !target.mkdirs())
             throw new Exception("Не удалось создать папку " + target.getAbsolutePath());
-        }
         for (DocumentEntry entry : listChildren(treeUri, documentId)) {
-            String safeName = new File(entry.name == null ? "" : entry.name).getName();
-            if (safeName.length() == 0 || ".".equals(safeName) || "..".equals(safeName)) continue;
-            File destination = new File(target, safeName);
-            Uri sourceUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, entry.documentId);
+            String name = entry.name == null ? "" : entry.name;
+            if (name.length() == 0 || ".".equals(name) || "..".equals(name)
+                    || name.contains("/") || name.contains("\\"))
+                throw new Exception("Недопустимое имя файла в игровой папке.");
+            File output = new File(target, name);
+            Uri source = DocumentsContract.buildDocumentUriUsingTree(treeUri, entry.documentId);
             if (DocumentsContract.Document.MIME_TYPE_DIR.equals(entry.mimeType)) {
-                copyDirectory(treeUri, entry.documentId, destination, stats,
-                        copiedBytes, copiedFiles, lastPercent, progress);
+                copyDirectory(treeUri, entry.documentId, output, stats, copiedBytes,
+                        copiedFiles, lastPercent, progress);
             } else {
-                copyFile(sourceUri, destination, stats, copiedBytes, copiedFiles,
-                        lastPercent, progress);
+                copyFile(source, output, stats, copiedBytes, copiedFiles, lastPercent, progress);
             }
         }
     }
 
-    private void copyFile(Uri sourceUri, File destination, CopyStats stats,
-                          long[] copiedBytes, long[] copiedFiles, int[] lastPercent,
-                          ProgressDialog progress) throws Exception {
+    private void copyFile(Uri source, File destination, CopyStats stats, long[] copiedBytes,
+                          long[] copiedFiles, int[] lastPercent, ProgressDialog progress) throws Exception {
         File parent = destination.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            throw new Exception("Не удалось создать папку для файла " + destination.getName());
-        }
-        InputStream rawInput = getContentResolver().openInputStream(sourceUri);
-        if (rawInput == null) {
-            throw new Exception("Не удалось открыть файл " + destination.getName());
-        }
-        try (InputStream input = new BufferedInputStream(rawInput);
+        if (parent != null && !parent.exists() && !parent.mkdirs())
+            throw new Exception("Не удалось создать папку для " + destination.getName());
+        InputStream raw = getContentResolver().openInputStream(source);
+        if (raw == null) throw new Exception("Не удалось открыть файл " + destination.getName());
+        try (InputStream input = new BufferedInputStream(raw);
              OutputStream output = new FileOutputStream(destination)) {
             byte[] buffer = new byte[64 * 1024];
             int count;
@@ -280,8 +261,7 @@ public final class DataImportActivity extends Activity {
         }
         copiedFiles[0]++;
         if (stats.hasUnknownSize || stats.totalBytes <= 0) {
-            int percent = (int) Math.min(99,
-                    copiedFiles[0] * 100L / Math.max(1, stats.totalFiles));
+            int percent = (int) Math.min(99, copiedFiles[0] * 100L / Math.max(1, stats.totalFiles));
             publishProgress(progress, percent, lastPercent);
         }
     }
@@ -292,29 +272,17 @@ public final class DataImportActivity extends Activity {
         runOnUiThread(() -> {
             if (!isFinishing() && progress.isShowing()) {
                 progress.setProgress(percent);
-                progress.setMessage("Копирование игровых файлов: " + percent + "%");
+                progress.setMessage("Копирование всех игровых файлов: " + percent + "%");
             }
         });
     }
 
-    private boolean hasChildren(File directory) {
-        File[] children = directory.listFiles();
-        return children != null && children.length > 0;
-    }
-
     private void deleteRecursively(File file) {
-        if (file == null || !file.exists()) {
-            return;
-        }
+        if (file == null || !file.exists()) return;
         if (file.isDirectory()) {
             File[] children = file.listFiles();
-            if (children != null) {
-                for (File child : children) {
-                    deleteRecursively(child);
-                }
-            }
+            if (children != null) for (File child : children) deleteRecursively(child);
         }
-        // Best effort cleanup; a failed delete will be reported when staging is reused.
         file.delete();
     }
 
@@ -323,23 +291,21 @@ public final class DataImportActivity extends Activity {
         finish();
     }
 
-    private static final class DocumentEntry {
-        final String documentId;
-        final String name;
-        final String mimeType;
-        final long size;
+    private static final class GameFolder {
+        final String rootDocumentId;
+        GameFolder(String rootDocumentId) { this.rootDocumentId = rootDocumentId; }
+    }
 
+    private static final class DocumentEntry {
+        final String documentId, name, mimeType;
+        final long size;
         DocumentEntry(String documentId, String name, String mimeType, long size) {
-            this.documentId = documentId;
-            this.name = name;
-            this.mimeType = mimeType;
-            this.size = size;
+            this.documentId = documentId; this.name = name; this.mimeType = mimeType; this.size = size;
         }
     }
 
     private static final class CopyStats {
-        long totalBytes;
-        long totalFiles;
+        long totalBytes, totalFiles;
         boolean hasUnknownSize;
     }
 }

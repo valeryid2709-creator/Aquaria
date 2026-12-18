@@ -237,7 +237,14 @@ static HttpDumpSocket *th_CreateSocket()
 static bool th_DoSendRequest(RequestData *rq)
 {
 	Request get;
-	SplitURI(rq->url, get.host, get.resource, get.port);
+	if (!SplitURI(rq->url, get.host, get.resource, get.port))
+	{
+		fprintf(stderr, "NETWORK: Invalid or unsupported URL: %s\\n", rq->url.c_str());
+		rq->fail = true;
+		rq->_th_aborted = true;
+		notifyRequests.push(RequestDataHolder(rq));
+		return false;
+	}
 	if(get.port < 0)
 		get.port = 80;
 

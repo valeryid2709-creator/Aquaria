@@ -30,6 +30,7 @@ public final class DataImportActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        recoverInterruptedInstall();
         File root = getFilesDir();
         // Older builds copied only data/. Force a full import if sibling game assets are absent.
         if (new File(root, "data").isDirectory()
@@ -125,21 +126,13 @@ public final class DataImportActivity extends Activity {
                         new long[] { 0 }, new long[] { 0 }, lastPercent, progress);
 
                 if (!new File(staging, "data").isDirectory()
-                        || !new File(staging, "gfx").isDirectory()) {
-                    throw new Exception("Скопирована не полная папка игры: не найдены data/ и gfx/. Выберите именно корневую папку Aquaria.");
+                        || !new File(staging, "gfx").isDirectory()
+                        || !new File(staging, "scripts").isDirectory()) {
+                    throw new Exception("Скопирована не полная папка игры: нужны каталоги data/, gfx/ и scripts/. Выберите именно корневую папку Aquaria.");
                 }
 
                 publishProgress(progress, 99, lastPercent);
-                File destination = getFilesDir();
-                // Replace game assets only after the staging copy has passed validation.
-                for (File child : staging.listFiles()) {
-                    File target = new File(destination, child.getName());
-                    deleteRecursively(target);
-                    if (!child.renameTo(target)) {
-                        throw new Exception("Не удалось установить ресурс " + child.getName());
-                    }
-                }
-                deleteRecursively(staging);
+                installStagedGame(staging);
                 publishProgress(progress, 100, lastPercent);
             } catch (Exception e) {
                 error = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -275,6 +268,60 @@ public final class DataImportActivity extends Activity {
                 progress.setMessage("Копирование всех игровых файлов: " + percent + "%");
             }
         });
+    }
+
+    // Recover a previous install if Android killed the process during the final
+    // directory swap. A present destination wins; a missing one is restored.
+    private void recoverInterruptedInstall() {
+        File destination = getFilesDir();
+        File backup = new File(destination, "game.backup");
+        if (!backup.isDirectory()) return;
+        File[] saved = backup.listFiles();
+        if (saved != null) {
+            for (File old : saved) {
+                File target = new File(destination, old.getName());
+                if (target.exists()) deleteRecursively(old);
+                else old.renameTo(target);
+            }
+        }
+        deleteRecursively(backup);
+    }
+
+    // Install only after a complete staging copy. Keep old resources until each
+    // replacement is in place, and roll back if any rename fails.
+    private void installStagedGame(File staging) throws Exception {
+        File destination = getFilesDir();
+        File backup = new File(destination, "game.backup");
+        deleteRecursively(backup);
+        if (!backup.mkdirs()) throw new Exception("Не удалось подготовить резервную папку установки.");
+
+        List<String> installed = new ArrayList<>();
+        try {
+            File[] children = staging.listFiles();
+            if (children == null || children.length == 0)
+                throw new Exception("Папка временной установки пуста.");
+            for (File child : children) {
+                File target = new File(destination, child.getName());
+                File old = new File(backup, child.getName());
+                if (target.exists() && !target.renameTo(old))
+                    throw new Exception("Не удалось сохранить прежний ресурс " + child.getName());
+                if (!child.renameTo(target)) {
+                    if (old.exists()) old.renameTo(target);
+                    throw new Exception("Не удалось установить ресурс " + child.getName());
+                }
+                installed.add(child.getName());
+            }
+            deleteRecursively(backup);
+            deleteRecursively(staging);
+        } catch (Exception failure) {
+            for (String name : installed) deleteRecursively(new File(destination, name));
+            File[] oldFiles = backup.listFiles();
+            if (oldFiles != null) {
+                for (File old : oldFiles) old.renameTo(new File(destination, old.getName()));
+            }
+            deleteRecursively(backup);
+            throw failure;
+        }
     }
 
     private void deleteRecursively(File file) {

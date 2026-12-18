@@ -27,6 +27,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <unistd.h>
 #include <stdint.h>
 #include <ucontext.h>
+#include <dlfcn.h>
+
+static uintptr_t aquariaModuleBase = 0;
 
 static void aquariaWriteHex(int fd, const char *label, uintptr_t value)
 {
@@ -89,6 +92,9 @@ static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
         aquariaWriteHex(fd, "PC: ", pc);
         aquariaWriteHex(fd, "LR: ", lr);
         aquariaWriteHex(fd, "SP: ", sp);
+        aquariaWriteHex(fd, "Module base: ", aquariaModuleBase);
+        if (pc >= aquariaModuleBase && aquariaModuleBase != 0)
+            aquariaWriteHex(fd, "PC offset: ", pc - aquariaModuleBase);
         static const char footer[] = "=== END NATIVE CRASH ===\n";
         (void)write(fd, footer, sizeof(footer) - 1);
         (void)close(fd);
@@ -174,6 +180,9 @@ static void CheckConfig(void)
 	extern "C" int main(int argc,char *argv[])
 	{
 		#ifdef __ANDROID__
+        Dl_info moduleInfo;
+        if (dladdr((void *)&main, &moduleInfo) != 0 && moduleInfo.dli_fbase != 0)
+            aquariaModuleBase = (uintptr_t)moduleInfo.dli_fbase;
 		installAquariaCrashDiagnostics();
 		#endif
 		std::string dsqParam = ""; // fileSystem

@@ -11242,6 +11242,11 @@ lua_State *ScriptInterface::createLuaVM()
 	}
 	debugLog("ScriptInterface::createLuaVM checkpoint 2: lua_newstate completed");
 	#if defined(__ANDROID__)
+	// Defer automatic garbage collection until all standard libraries are
+	// registered. Lua 5.1 can otherwise enter a GC cycle from lua_pushcclosure
+	// while the library tables are only partially constructed.
+	lua_gc(state, LUA_GCSTOP, 0);
+
 	// Open the same Lua 5.1 standard libraries as luaL_openlibs(), but use
 	// protected calls so an initialization error is logged and returned safely.
 	if (!androidOpenLuaLibrary(state, "base", "", luaopen_base) ||
@@ -11270,6 +11275,8 @@ lua_State *ScriptInterface::createLuaVM()
 		lua_close(state);
 		return NULL;
 	}
+	// Re-enable normal collection after the standard libraries are complete.
+	lua_gc(state, LUA_GCRESTART, 0);
 #else
 	luaL_openlibs(state);
 #endif

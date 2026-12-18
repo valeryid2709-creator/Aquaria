@@ -92,10 +92,6 @@ static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
         aquariaWriteHex(fd, "PC: ", pc);
         aquariaWriteHex(fd, "LR: ", lr);
         aquariaWriteHex(fd, "SP: ", sp);
-        // Do not call dladdr() from a signal handler: it is not async-signal-safe.
-        // The module base was cached before installing this handler.
-        if (pc != 0 && aquariaModuleBase != 0 && pc >= aquariaModuleBase)
-            aquariaWriteHex(fd, "PC module offset: ", pc - aquariaModuleBase);
         static const char footer[] = "=== END NATIVE CRASH ===\n";
         (void)write(fd, footer, sizeof(footer) - 1);
         (void)close(fd);
@@ -181,9 +177,6 @@ static void CheckConfig(void)
 	extern "C" int main(int argc,char *argv[])
 	{
 		#ifdef __ANDROID__
-        Dl_info moduleInfo;
-        if (dladdr((void *)&main, &moduleInfo) != 0 && moduleInfo.dli_fbase != 0)
-            aquariaModuleBase = (uintptr_t)moduleInfo.dli_fbase;
 		installAquariaCrashDiagnostics();
 		#endif
 		std::string dsqParam = ""; // fileSystem

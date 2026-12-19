@@ -42,32 +42,11 @@ end
 function activate(me)
 	if isNestedMain() then return end
 
+	-- On Android, make the Quit menu item a single-tap action.
 	playSfx("TitleAction")
-	spawnParticleEffect("TitleEffect1", node_x(me), node_y(me))
-	watch(0.5)
-	
-	local doQuit = false
-	
-	if confirm("", "exit") then
-		doQuit = true
-	end
-	
-	if getInputMode() ~= INPUT_MOUSE then
-		setMousePos(toWindowFromWorld(node_x(me), node_y(me)))
-	end
-	
-	setNodeToActivate(0)
-	
-	if doQuit then
-		fadeOutMusic(2)
-		toggleVersionLabel(false)
-		toggleCursor(false)
-		fade(1, 3, 0, 0, 0)
-		watch(3)
-		watch(0.5)
-		quit()
-	end
+	toggleVersionLabel(false)
+	toggleCursor(false)
+	quit()
 end
-
 function update(me, dt)
 end

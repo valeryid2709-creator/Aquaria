@@ -3678,7 +3678,7 @@ void Core::pollEvents()
 	SDL_Event event;
 #ifdef BBGE_BUILD_SDL2
 #ifdef __ANDROID__
-	auto setAndroidTouchPosition = [this](float nx, float ny) {
+	auto setAndroidTouchPosition = [this, &warpMouse](float nx, float ny) {
 		// SDL_FingerEvent coordinates are normalized to the complete Android
 		// window (0..1). Map the normalized position directly into Aquaria's
 		// virtual coordinate space. Do not divide by Core::width/height here:

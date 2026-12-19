@@ -60,6 +60,7 @@ public final class DataImportActivity extends Activity {
         }
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_SHARE_REPORT, false)) {
             shareDiagnostics();
+            showMainScreen();
             return;
         }
         File root = getFilesDir();

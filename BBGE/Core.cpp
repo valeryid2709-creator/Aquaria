@@ -3679,16 +3679,17 @@ void Core::pollEvents()
 #ifdef BBGE_BUILD_SDL2
 #ifdef __ANDROID__
 	auto setAndroidTouchPosition = [this](float nx, float ny) {
-		// SDL finger coordinates are normalized to the SDL window, not the
-		// high-DPI OpenGL drawable. Match SDL_MOUSEMOTION's virtual-coordinate
-		// conversion, including Aquaria's virtual horizontal offset.
-		int windowW = 0, windowH = 0;
-		SDL_GetWindowSize(gScreen, &windowW, &windowH);
+		// SDL finger coordinates are normalized to the SDL window. Convert
+		// them with exactly the same dimensions and virtual offset as
+		// SDL_MOUSEMOTION; using SDL_GetWindowSize here can disagree with the
+		// engine's drawable/window dimensions on high-density Android screens.
+		const int windowW = getWindowWidth();
+		const int windowH = getWindowHeight();
 		if (windowW <= 0 || windowH <= 0) return;
+		mouse.lastPosition = mouse.position;
 		mouse.position.x = nx * (float(virtualWidth) / float(windowW)) - getVirtualOffX();
 		mouse.position.y = ny * (float(virtualHeight) / float(windowH));
-		mouse.position.x = std::max(0.0f, std::min((float)virtualWidth, mouse.position.x));
-		mouse.position.y = std::max(0.0f, std::min((float)virtualHeight, mouse.position.y));
+		mouse.change = mouse.position - mouse.lastPosition;
 	};
 #endif
 #endif

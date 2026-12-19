@@ -3656,6 +3656,7 @@ void Core::pollEvents()
 #ifdef __ANDROID__
 			if (gAquariaTouchReleasePending) {
 				mouse.buttons.left = UP;
+				debugLog("ANDROID_TOUCH: release applied (UP)");
 				gAquariaTouchReleasePending = false;
 			} else {
 				mouse.buttons.left = gAquariaTouchPressed ? DOWN : (mousestate & SDL_BUTTON(1) ? DOWN : UP);
@@ -3768,6 +3769,7 @@ void Core::pollEvents()
 				if (_hasFocus && updateMouse && !gAquariaTouchPressed) {
 					gAquariaTouchPressed = true;
 					gAquariaActiveFinger = event.tfinger.fingerId;
+					debugLog("ANDROID_TOUCH: FINGERDOWN");
 					setAndroidTouchPosition(event.tfinger.x, event.tfinger.y);
 					mouse.buttons.left = DOWN;
 					mouse.pure_buttons.left = DOWN;
@@ -3784,6 +3786,7 @@ void Core::pollEvents()
 					// Keep the press visible for one update cycle so quick taps
 					// are not lost when FINGERDOWN and FINGERUP arrive together.
 					gAquariaTouchReleasePending = true;
+					debugLog("ANDROID_TOUCH: FINGERUP queued release");
 					mouse.buttons.left = DOWN;
 					mouse.pure_buttons.left = DOWN;
 				}

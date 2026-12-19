@@ -9,6 +9,12 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.SeekBar;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -143,6 +149,13 @@ public final class DataImportActivity extends Activity {
         splash.setOnCheckedChangeListener((button, checked) ->
                 prefs.edit().putBoolean(PREF_SHOW_SPLASH, checked).apply());
 
+        Button controls = new Button(this);
+        controls.setText("Настроить управление");
+        controls.setOnClickListener(v -> showControlEditor());
+        LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(-1, -2);
+        controlsParams.topMargin = dp(14);
+        layout.addView(controls, controlsParams);
+
         Button back = new Button(this);
         back.setText("Назад");
         back.setOnClickListener(v -> showMainScreen());
@@ -150,6 +163,187 @@ public final class DataImportActivity extends Activity {
         backParams.topMargin = dp(20);
         layout.addView(back, backParams);
         setContentView(layout);
+    }
+
+    private static final String[] CONTROL_IDS = {"stick", "sing", "boost", "action", "menu"};
+    private static final String[] CONTROL_LABELS = {"Джойстик", "Пение", "Ускорение", "Действие", "Меню"};
+    private JSONObject readControlLayout() {
+        File file = new File(getFilesDir(), "aquaria_controls.json");
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+            StringBuilder data = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) data.append(line);
+            return new JSONObject(data.toString());
+        } catch (Exception ignored) {
+            JSONObject root = new JSONObject();
+            try {
+                for (int i = 0; i < CONTROL_IDS.length; i++) {
+                    JSONObject item = new JSONObject();
+                    item.put("x", i == 0 ? 0.16 : 0.78);
+                    item.put("y", i == 0 ? 0.72 : 0.25 + (i - 1) * 0.16);
+                    item.put("scale", 1.0);
+                    item.put("visible", true);
+                    root.put(CONTROL_IDS[i], item);
+                }
+            } catch (Exception ignoredAgain) { }
+            return root;
+        }
+    }
+
+    private void saveControlLayout(JSONObject layout) {
+        File file = new File(getFilesDir(), "aquaria_controls.json");
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(layout.toString().getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            android.widget.Toast.makeText(this, "Раскладка сохранена", android.widget.Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "Ошибка сохранения: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showControlEditor() {
+        JSONObject config = readControlLayout();
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(12), dp(8), dp(12), dp(8));
+        TextView heading = new TextView(this);
+        heading.setText("Редактор сенсорного управления");
+        heading.setTextSize(20);
+        heading.setGravity(Gravity.CENTER);
+        root.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
+        FrameLayout stage = new FrameLayout(this);
+        stage.setBackgroundColor(0xff142633);
+        LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        stageParams.topMargin = dp(8);
+        stageParams.bottomMargin = dp(8);
+        root.addView(stage, stageParams);
+
+        TextView hint = new TextView(this);
+        hint.setText("Выбери элемент, затем перетаскивай его. Размер меняется ползунком.");
+        hint.setTextSize(13);
+        root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout selectors = new LinearLayout(this);
+        selectors.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < CONTROL_IDS.length; i++) {
+            final int index = i;
+            Button choose = new Button(this);
+            choose.setText(CONTROL_LABELS[i]);
+            choose.setTextSize(10);
+            selectors.addView(choose, new LinearLayout.LayoutParams(0, dp(46), 1));
+            choose.setOnClickListener(v -> {
+                selectedControlIndex[0] = index;
+                updateEditorSelection(stage, config, selectedViews, sizeBar);
+            });
+        }
+        root.addView(selectors);
+
+        SeekBar sizeBar = new SeekBar(this);
+        sizeBar.setMax(180);
+        sizeBar.setProgress(80);
+        root.addView(sizeBar, new LinearLayout.LayoutParams(-1, -2));
+        TextView sizeLabel = new TextView(this);
+        sizeLabel.setText("Размер: 100%");
+        sizeLabel.setGravity(Gravity.CENTER);
+        root.addView(sizeLabel);
+        sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                double scale = (20 + progress) / 100.0;
+                try {
+                    JSONObject item = config.getJSONObject(CONTROL_IDS[selectedControlIndex[0]]);
+                    item.put("scale", scale);
+                    View view = selectedViews[selectedControlIndex[0]];
+                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams)view.getLayoutParams();
+                    int base = dp(selectedControlIndex[0] == 0 ? 92 : 64);
+                    lp.width = Math.max(dp(24), (int)(base * scale));
+                    lp.height = lp.width;
+                    view.setLayoutParams(lp);
+                    sizeLabel.setText("Размер: " + (20 + progress) + "%");
+                } catch (Exception ignored) { }
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+
+        View[] views = new View[CONTROL_IDS.length];
+        for (int i = 0; i < CONTROL_IDS.length; i++) {
+            final int index = i;
+            Button control = new Button(this);
+            control.setText(i == 0 ? "✥" : new String[]{"", "♪", "»", "●", "Ⅱ"}[i]);
+            control.setTextSize(20);
+            control.setAllCaps(false);
+            JSONObject item = config.optJSONObject(CONTROL_IDS[i]);
+            if (item == null) item = new JSONObject();
+            double scale = item.optDouble("scale", 1.0);
+            float nx = (float)item.optDouble("x", i == 0 ? 0.16 : 0.78);
+            float ny = (float)item.optDouble("y", i == 0 ? 0.72 : 0.25 + (i - 1) * 0.16);
+            int base = dp(i == 0 ? 92 : 64);
+            int side = Math.max(dp(24), (int)(base * scale));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(side, side);
+            control.setX(Math.max(0, nx * getResources().getDisplayMetrics().widthPixels - side / 2f));
+            control.setY(Math.max(0, ny * getResources().getDisplayMetrics().heightPixels * 0.65f - side / 2f));
+            control.setBackgroundTintList(android.content.res.ColorStateList.valueOf(i == 0 ? 0xff426d82 : 0xff31566a));
+            stage.addView(control, lp);
+            views[i] = control;
+            control.setOnTouchListener(new View.OnTouchListener() {
+                float downX, downY, startX, startY;
+                public boolean onTouch(View view, MotionEvent event) {
+                    selectedControlIndex[0] = index;
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        downX = event.getRawX(); downY = event.getRawY();
+                        startX = view.getX(); startY = view.getY();
+                        updateEditorSelection(stage, config, selectedViews, sizeBar);
+                        return true;
+                    }
+                    if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                        float maxX = Math.max(0, stage.getWidth() - view.getWidth());
+                        float maxY = Math.max(0, stage.getHeight() - view.getHeight());
+                        view.setX(Math.max(0, Math.min(maxX, startX + event.getRawX() - downX)));
+                        view.setY(Math.max(0, Math.min(maxY, startY + event.getRawY() - downY)));
+                        try {
+                            JSONObject item = config.getJSONObject(CONTROL_IDS[index]);
+                            item.put("x", (view.getX() + view.getWidth()/2f) / Math.max(1, stage.getWidth()));
+                            item.put("y", (view.getY() + view.getHeight()/2f) / Math.max(1, stage.getHeight()));
+                        } catch (Exception ignored) {}
+                        return true;
+                    }
+                    return event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL;
+                }
+            });
+        }
+        selectedViews[0] = views[0];
+        // Keep references for selection and size updates in this editor instance.
+        editorViews = views;
+        Button save = new Button(this);
+        save.setText("Сохранить раскладку");
+        save.setOnClickListener(v -> { saveControlLayout(config); showSettingsScreen(); });
+        root.addView(save, new LinearLayout.LayoutParams(-1, -2));
+        Button reset = new Button(this);
+        reset.setText("Сбросить стандартную раскладку");
+        reset.setOnClickListener(v -> {
+            new File(getFilesDir(), "aquaria_controls.json").delete();
+            showControlEditor();
+        });
+        root.addView(reset, new LinearLayout.LayoutParams(-1, -2));
+        Button back = new Button(this);
+        back.setText("Назад");
+        back.setOnClickListener(v -> showSettingsScreen());
+        root.addView(back, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(root);
+        stage.post(() -> updateEditorSelection(stage, config, selectedViews, sizeBar));
+    }
+
+    private final int[] selectedControlIndex = {0};
+    private View[] editorViews;
+    private View[] selectedViews = new View[5];
+    private void updateEditorSelection(FrameLayout stage, JSONObject config, View[] views, SeekBar sizeBar) {
+        if (editorViews != null) System.arraycopy(editorViews, 0, views, 0, Math.min(views.length, editorViews.length));
+        try {
+            JSONObject item = config.getJSONObject(CONTROL_IDS[selectedControlIndex[0]]);
+            sizeBar.setProgress(Math.max(0, Math.min(180, (int)Math.round(item.optDouble("scale", 1.0) * 100) - 20)));
+        } catch (Exception ignored) {}
+        if (views[selectedControlIndex[0]] != null) views[selectedControlIndex[0]].bringToFront();
     }
 
     private void writeSplashPreferenceForNative() {

@@ -1377,7 +1377,18 @@ Vector Core::getGamePosition(const Vector &v)
 
 bool Core::getMouseButtonState(int m)
 {
-#ifdef BBGE_BUILD_SDL
+#ifdef __ANDROID__
+	// SDL_GetMouseState does not reliably reflect finger input on Android.
+	// pollEvents() already converts the active touch into Aquaria's mouse
+	// button state, so read that state for all engine hit-testing on Android.
+	switch (m)
+	{
+	case 0: return mouse.buttons.left == DOWN;
+	case 1: return mouse.buttons.right == DOWN;
+	case 2: return mouse.buttons.middle == DOWN;
+	default: return false;
+	}
+#elif defined(BBGE_BUILD_SDL)
 	int mcode=m;
 
 	switch(m)

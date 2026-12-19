@@ -224,6 +224,9 @@ public final class DataImportActivity extends Activity {
         hint.setTextSize(13);
         root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
 
+        SeekBar sizeBar = new SeekBar(this);
+        sizeBar.setMax(180);
+        sizeBar.setProgress(80);
         LinearLayout selectors = new LinearLayout(this);
         selectors.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < CONTROL_IDS.length; i++) {
@@ -239,9 +242,6 @@ public final class DataImportActivity extends Activity {
         }
         root.addView(selectors);
 
-        SeekBar sizeBar = new SeekBar(this);
-        sizeBar.setMax(180);
-        sizeBar.setProgress(80);
         root.addView(sizeBar, new LinearLayout.LayoutParams(-1, -2));
         TextView sizeLabel = new TextView(this);
         sizeLabel.setText("Размер: 100%");

@@ -433,12 +433,14 @@ void Intro::update(float dt)
 		for (int i = 1; i <=2; i++)
 		{
 			Bone *b = city->getBoneByIdx(i);
-			b->rotationOffset.interpolateTo(Vector(0,0,360), 0.5, -1);
+			if (b)
+				b->rotationOffset.interpolateTo(Vector(0,0,360), 0.5, -1);
 		}
 		for (int i = 3; i <=5; i++)
 		{
 			Bone *b = city->getBoneByIdx(i);
-			b->scale.interpolateTo(Vector(0.2, 1), 0.2, -1, 1);
+			if (b)
+				b->scale.interpolateTo(Vector(0.2, 1), 0.2, -1, 1);
 		}
 		city->alpha.interpolateTo(1.0, bt*0.75f);
 		city->internalOffset = Vector(0, 50);

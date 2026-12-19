@@ -27,9 +27,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <unistd.h>
 #include <stdint.h>
 #include <ucontext.h>
-#include <dlfcn.h>
-
-static uintptr_t aquariaModuleBase = 0;
+#include <sys/types.h>
+#include <sys/syscall.h>
+#include <unwind.h>
 
 static void aquariaWriteHex(int fd, const char *label, uintptr_t value)
 {
@@ -53,6 +53,42 @@ static void aquariaWriteHex(int fd, const char *label, uintptr_t value)
     (void)write(fd, buffer, p);
 }
 
+
+static void aquariaAppendProcFile(int outFd, const char *path, const char *heading)
+{
+    int inFd = open(path, O_RDONLY);
+    if (inFd < 0) return;
+    size_t h = 0;
+    while (heading[h]) ++h;
+    (void)write(outFd, "\n--- ", 5);
+    (void)write(outFd, heading, h);
+    (void)write(outFd, " ---\n", 5);
+    char chunk[2048];
+    ssize_t count;
+    while ((count = read(inFd, chunk, sizeof(chunk))) > 0)
+        (void)write(outFd, chunk, (size_t)count);
+    (void)write(outFd, "\n", 1);
+    (void)close(inFd);
+}
+
+struct AquariaUnwindState { int fd; int count; };
+static _Unwind_Reason_Code aquariaUnwindCallback(struct _Unwind_Context *context, void *argument)
+{
+    AquariaUnwindState *state = (AquariaUnwindState *)argument;
+    uintptr_t address = (uintptr_t)_Unwind_GetIP(context);
+    if (!address) return _URC_END_OF_STACK;
+    aquariaWriteHex(state->fd, "BACKTRACE FRAME: ", address);
+    if (++state->count >= 48) return _URC_END_OF_STACK;
+    return _URC_NO_REASON;
+}
+static void aquariaWriteBacktrace(int fd)
+{
+    static const char heading[] = "\n=== NATIVE BACKTRACE (BEST EFFORT) ===\n";
+    (void)write(fd, heading, sizeof(heading) - 1);
+    AquariaUnwindState state = {fd, 0};
+    (void)_Unwind_Backtrace(aquariaUnwindCallback, &state);
+    aquariaWriteHex(fd, "Backtrace frames: ", (uintptr_t)state.count);
+}
 static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
 {
     int fd = open("debug.log", O_WRONLY | O_CREAT | O_APPEND, 0600);
@@ -73,7 +109,16 @@ static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
         size_t n = 0; while (signalName[n]) ++n;
         (void)write(fd, signalName, n);
         (void)write(fd, "\n", 1);
-        if (info) aquariaWriteHex(fd, "Fault address: ", (uintptr_t)info->si_addr);
+        if (info)
+        {
+            aquariaWriteHex(fd, "Fault address: ", (uintptr_t)info->si_addr);
+            aquariaWriteHex(fd, "Signal code: ", (uintptr_t)info->si_code);
+            aquariaWriteHex(fd, "Signal errno: ", (uintptr_t)info->si_errno);
+        }
+        aquariaWriteHex(fd, "Process ID: ", (uintptr_t)getpid());
+#ifdef SYS_gettid
+        aquariaWriteHex(fd, "Thread ID: ", (uintptr_t)syscall(SYS_gettid));
+#endif
 
         uintptr_t pc = 0, lr = 0, sp = 0;
         if (context)
@@ -92,30 +137,26 @@ static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
         aquariaWriteHex(fd, "PC: ", pc);
         aquariaWriteHex(fd, "LR: ", lr);
         aquariaWriteHex(fd, "SP: ", sp);
-        Dl_info pcInfo;
-        if (pc != 0 && dladdr((void *)pc, &pcInfo) != 0)
-        {
-            if (pcInfo.dli_fname)
-            {
-                static const char moduleLabel[] = "PC module: ";
-                (void)write(fd, moduleLabel, sizeof(moduleLabel) - 1);
-                size_t len = 0; while (pcInfo.dli_fname[len]) ++len;
-                (void)write(fd, pcInfo.dli_fname, len);
-                (void)write(fd, "\n", 1);
+#if defined(__aarch64__)
+        if (context) {
+            ucontext_t *uc = (ucontext_t *)context;
+            for (int i = 0; i < 31; ++i) {
+                char label[8] = {'X', (char)('0' + (i / 10)), (char)('0' + (i % 10)), ':', ' ', 0};
+                aquariaWriteHex(fd, label, (uintptr_t)uc->uc_mcontext.regs[i]);
             }
-            if (pcInfo.dli_sname)
-            {
-                static const char symbolLabel[] = "PC symbol: ";
-                (void)write(fd, symbolLabel, sizeof(symbolLabel) - 1);
-                size_t len = 0; while (pcInfo.dli_sname[len]) ++len;
-                (void)write(fd, pcInfo.dli_sname, len);
-                (void)write(fd, "\n", 1);
-            }
-            if (pcInfo.dli_saddr)
-                aquariaWriteHex(fd, "PC symbol offset: ", pc - (uintptr_t)pcInfo.dli_saddr);
-            if (pcInfo.dli_fbase)
-                aquariaWriteHex(fd, "PC module offset: ", pc - (uintptr_t)pcInfo.dli_fbase);
         }
+#elif defined(__arm__)
+        if (context) {
+            ucontext_t *uc = (ucontext_t *)context;
+            for (int i = 0; i < 16; ++i) {
+                char label[8] = {'R', (char)('0' + (i / 10)), (char)('0' + (i % 10)), ':', ' ', 0};
+                aquariaWriteHex(fd, label, (uintptr_t)uc->uc_mcontext.arm_r[i]);
+            }
+        }
+#endif
+        aquariaWriteBacktrace(fd);
+        aquariaAppendProcFile(fd, "/proc/self/status", "PROCESS STATUS");
+        aquariaAppendProcFile(fd, "/proc/self/maps", "PROCESS MEMORY MAPS");
         static const char footer[] = "=== END NATIVE CRASH ===\n";
         (void)write(fd, footer, sizeof(footer) - 1);
         (void)close(fd);
@@ -123,6 +164,16 @@ static void aquariaNativeCrashHandler(int sig, siginfo_t *info, void *context)
     _exit(128 + sig);
 }
 
+static void aquariaWriteStartupMarker()
+{
+    int fd = open("debug.log", O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (fd < 0) return;
+    static const char header[] = "\n=== AQUARIA NATIVE START ===\n";
+    (void)write(fd, header, sizeof(header) - 1);
+    aquariaWriteHex(fd, "Process ID: ", (uintptr_t)getpid());
+    (void)write(fd, "Build date: " __DATE__ " " __TIME__ "\n", sizeof("Build date: " __DATE__ " " __TIME__ "\\n") - 1);
+    (void)close(fd);
+}
 static void installAquariaCrashDiagnostics()
 {
     struct sigaction action;
@@ -201,10 +252,8 @@ static void CheckConfig(void)
 	extern "C" int main(int argc,char *argv[])
 	{
 		#ifdef __ANDROID__
-        Dl_info moduleInfo;
-        if (dladdr((void *)&main, &moduleInfo) != 0 && moduleInfo.dli_fbase != 0)
-            aquariaModuleBase = (uintptr_t)moduleInfo.dli_fbase;
 		installAquariaCrashDiagnostics();
+		aquariaWriteStartupMarker();
 		#endif
 		std::string dsqParam = ""; // fileSystem
 		std::string extraDataDir = "";

@@ -46,12 +46,18 @@ void StateObject::removeState()
 
 void StateObject::addRenderObject(RenderObject *renderObject, int layer)
 {
-	stateManager->getState(name)->addRenderObject(renderObject, layer);
+	if (!stateManager || !renderObject) return;
+	StateData *state = stateManager->getState(name);
+	if (!state) return;
+	state->addRenderObject(renderObject, layer);
 }
 
 void StateObject::removeRenderObject(RenderObject *renderObject)
 {
-	stateManager->getState(name)->removeRenderObject(renderObject);
+	if (!stateManager || !renderObject) return;
+	StateData *state = stateManager->getState(name);
+	if (!state) return;
+	state->removeRenderObject(renderObject);
 }
 
 void StateObject::action(int id, int state)
@@ -85,6 +91,7 @@ StateData::~StateData()
 
 void StateData::addRenderObject(RenderObject *renderObject, int layer)
 {
+	if (!renderObject) return;
 	core->addRenderObject(renderObject, layer);
 	renderObjects.push_back (renderObject);
 	renderObject->setStateDataObject(this);
@@ -93,6 +100,7 @@ void StateData::addRenderObject(RenderObject *renderObject, int layer)
 
 void StateData::removeRenderObject(RenderObject *renderObject)
 {
+	if (!renderObject) return;
 	core->enqueueRenderObjectDeletion(renderObject);
 
 	removeRenderObjectFromList(renderObject);
@@ -149,7 +157,7 @@ StateData *StateManager::getState (const std::string &state)
 {
 	for (int i = 0; i <= statesTopIndex; i++) {
 		StateData *s = states[i];
-		if (s->name == state)
+		if (s && s->name == state)
 			return s;
 	}
 
@@ -158,7 +166,9 @@ StateData *StateManager::getState (const std::string &state)
 
 void StateManager::removeState(std::string state)
 {
-	getState(state)->eraseRenderObjects();
+	StateData *stateData = getState(state);
+	if (stateData)
+		stateData->eraseRenderObjects();
 }
 
 void StateManager::jumpState (const std::string &state)

@@ -392,7 +392,11 @@ void ActionMapper::onUpdate (float dt)
 			keyState = getKeyState(k);
 
 			if (keyState != oldKeyDownMap[k])
-			{				
+			{
+#ifdef __ANDROID__
+				if (k == MOUSE_BUTTON_LEFT)
+					core->debugLog(keyState ? "ANDROID_TOUCH: ActionMapper LEFT DOWN" : "ANDROID_TOUCH: ActionMapper LEFT UP");
+#endif				
 				keyDownMap[k] = keyState;
 				if (inputEnabled)
 				{

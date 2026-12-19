@@ -1037,7 +1037,15 @@ bool SoundManager::playVoice(const std::string &name, SoundVoiceType svt, float 
 
 			result = SoundCore::system->playSound(FMOD_CHANNEL_FREE, voiceStream, true, &voiceChannel);
 			checkError();
-
+			if (!voiceChannel)
+			{
+				debugLog("Failed to allocate a voice playback channel: " + n);
+				voiceStream->release();
+				voiceStream = 0;
+				wasPlayingVoice = false;
+			}
+			else
+			{
 			result = voiceChannel->setChannelGroup(group_vox);
 			checkError();
 			
@@ -1066,6 +1074,7 @@ bool SoundManager::playVoice(const std::string &name, SoundVoiceType svt, float 
 			checkError();
 
 			wasPlayingVoice = true;
+			}
 		}
 
 #endif
@@ -1311,6 +1320,13 @@ bool SoundManager::playMusic(const std::string &name, SoundLoopType slt, SoundFa
 
 		result = SoundCore::system->playSound(FMOD_CHANNEL_FREE, musicStream, true, &musicChannel);
 		checkError();
+		if (!musicChannel)
+		{
+			debugLog("Failed to allocate a music playback channel: " + fn);
+			musicStream->release();
+			musicStream = 0;
+			return false;
+		}
 
 		result = musicChannel->setChannelGroup(group_mus);
 		checkError();

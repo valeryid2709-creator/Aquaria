@@ -943,9 +943,6 @@ void AquariaMenuItem::onUpdate(float dt)
 
 	if (this->alpha.x < 1.0) return;
 
-	if (hasInput())
-		ActionMapper::onUpdate(dt);
-
 	if (quad)
 	{
 		quad->alpha.x = alpha.x;
@@ -957,10 +954,14 @@ void AquariaMenuItem::onUpdate(float dt)
 	*/
 	if (hasInput())
 	{
+		// Update hover/highlight from the latest pointer position before
+		// processing button transitions. On Android a short tap can deliver
+		// its release on the first frame that the pointer is over this item;
+		// processing ActionMapper first would reject the click because
+		// highlighted still reflected the previous frame.
 		if (alpha.x == 1)
 		{
 			bool on = true;
-			
 
 			if (isCursorInMenuItem())
 			{
@@ -969,15 +970,17 @@ void AquariaMenuItem::onUpdate(float dt)
 			}
 			else
 				on = false;
-			
+
 			if (!on && highlighted)
-				toggleHighlight(false);	
+				toggleHighlight(false);
 		}
 		else
 		{
 			if (highlighted)
 				toggleHighlight(false);
 		}
+
+		ActionMapper::onUpdate(dt);
 	}
 }
 

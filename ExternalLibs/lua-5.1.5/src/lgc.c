@@ -160,12 +160,18 @@ static int traversetable (global_State *g, Table *h) {
   int weakkey = 0;
   int weakvalue = 0;
   const TValue *mode;
+  const char *mode_str;
+  size_t mode_len;
   if (h->metatable)
     markobject(g, h->metatable);
   mode = gfasttm(g, h->metatable, TM_MODE);
   if (mode && ttisstring(mode)) {  /* is there a weak mode? */
-    weakkey = (strchr(svalue(mode), 'k') != NULL);
-    weakvalue = (strchr(svalue(mode), 'v') != NULL);
+    /* Lua strings carry an explicit length. Avoid strchr here: Android bionic
+       fortify can abort if a corrupted or non-terminated string is scanned. */
+    mode_str = svalue(mode);
+    mode_len = tsvalue(mode)->len;
+    weakkey = (memchr(mode_str, 'k', mode_len) != NULL);
+    weakvalue = (memchr(mode_str, 'v', mode_len) != NULL);
     if (weakkey || weakvalue) {  /* is really weak? */
       h->marked &= ~(KEYWEAK | VALUEWEAK);  /* clear bits */
       h->marked |= cast_byte((weakkey << KEYWEAKBIT) |

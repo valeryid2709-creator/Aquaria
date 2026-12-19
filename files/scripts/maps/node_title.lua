@@ -90,14 +90,27 @@ function update(me, dt)
 	
 	entity_setPosition(v.n, node_getPosition(getNode("NAIJA")))
 	
-	if (isLeftMouse() or isRightMouse()) and not v.mbDown then
+	-- Android touch taps can complete between two game updates. Do not
+	-- wait for a mouse-button release edge: latch the tap and activate the
+	-- title node as soon as the cursor target is available.
+	local mouseDown = isLeftMouse() or isRightMouse()
+	if mouseDown and not v.mbDown then
 		v.mbDown = true
-	elseif (not isLeftMouse() and not isRightMouse()) and v.mbDown then
+		v.tapPending = true
+		v.tapPendingTimer = 0
+	elseif not mouseDown then
 		v.mbDown = false
+	end
+
+	if v.tapPending then
+		v.tapPendingTimer = v.tapPendingTimer + dt
 		local node = getNodeToActivate()
-		setNodeToActivate(0)
 		if node ~= 0 then
+			v.tapPending = false
+			setNodeToActivate(0)
 			node_activate(node, 0)
+		elseif v.tapPendingTimer > 0.35 then
+			v.tapPending = false
 		end
 	end
 end

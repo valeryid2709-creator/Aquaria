@@ -85,7 +85,14 @@ void Shader::staticInit()
 	debugLog("Initializing shaders...");
 
 #if defined(BBGE_BUILD_SHADERS) && defined(BBGE_BUILD_OPENGL)
-	char *ext = (char*)glGetString( GL_EXTENSIONS );
+	const GLubyte *extensionString = glGetString(GL_EXTENSIONS);
+	const char *ext = extensionString
+		? reinterpret_cast<const char *>(extensionString) : NULL;
+	if (!ext)
+	{
+		debugLog("OpenGL extension string is unavailable; disabling shader support");
+		goto end;
+	}
 
 	if( strstr( ext, "GL_ARB_shading_language_100" ) == NULL )
 	{

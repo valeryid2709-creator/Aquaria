@@ -34,6 +34,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #endif
 
 #include <assert.h>
+#include <algorithm>
 
 #if __APPLE__
 #include <Carbon/Carbon.h>
@@ -50,6 +51,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 	static SDL_Window *gScreen=0;
 	static SDL_GLContext gGLctx=0;
 	#ifdef __ANDROID__
+	static int gAquariaViewportX = 0, gAquariaViewportY = 0;
+	static int gAquariaViewportW = 0, gAquariaViewportH = 0;
+	static bool gAquariaTouchPressed = false;
+	static bool gAquariaTouchReleasePending = false;
+	static SDL_FingerID gAquariaActiveFinger = 0;
 	static void aquariaGetMainFramebufferSize(int *width, int *height)
 	{
 		if (gScreen)
@@ -1186,6 +1192,11 @@ static int locateOneElement(char *buf)
 		ptr++;  // point past dirsep to entry itself.
 	}
 
+	// A missing or unreadable parent directory is a normal lookup failure.
+	// readdir(NULL) is undefined and can crash the Android process.
+	if (dirp == NULL)
+		return(0);
+
 	struct dirent *dent;
 	while ((dent = readdir(dirp)) != NULL)
 	{
@@ -1366,7 +1377,18 @@ Vector Core::getGamePosition(const Vector &v)
 
 bool Core::getMouseButtonState(int m)
 {
-#ifdef BBGE_BUILD_SDL
+#ifdef __ANDROID__
+	// SDL_GetMouseState does not reliably reflect finger input on Android.
+	// pollEvents() already converts the active touch into Aquaria's mouse
+	// button state, so read that state for all engine hit-testing on Android.
+	switch (m)
+	{
+	case 0: return mouse.buttons.left == DOWN;
+	case 1: return mouse.buttons.right == DOWN;
+	case 2: return mouse.buttons.middle == DOWN;
+	default: return false;
+	}
+#elif defined(BBGE_BUILD_SDL)
 	int mcode=m;
 
 	switch(m)
@@ -1966,6 +1988,12 @@ bool Core::initGraphicsLibrary(int width, int height, bool fullscreen, int vsync
 	_hasFocus = false;
 
 #if defined(BBGE_BUILD_SDL)
+#ifdef BBGE_BUILD_SDL2
+#ifdef __ANDROID__
+	// Use native finger events only; synthetic mouse events use unadjusted coordinates.
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#endif
+#endif
 
 	//setenv("SDL_VIDEO_CENTERED", "1", 1);
 	//SDL_putenv("SDL_VIDEO_WINDOW_POS=400,300");
@@ -2009,8 +2037,12 @@ bool Core::initGraphicsLibrary(int width, int height, bool fullscreen, int vsync
 #ifdef BBGE_BUILD_SDL2
 		Uint32 flags = 0;
 		flags = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN;
+#ifdef __ANDROID__
+		flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+#else
 		if (fullscreen)
 			flags |= SDL_WINDOW_FULLSCREEN;
+#endif
 		gScreen = SDL_CreateWindow(appName.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, flags);
 		if (gScreen == NULL)
 		{
@@ -2080,8 +2112,32 @@ bool Core::initGraphicsLibrary(int width, int height, bool fullscreen, int vsync
 	SDL_VideoDriverName((char*)name, 256);
 #endif
 
+#ifdef __ANDROID__
+	{
+		int drawableW = 0, drawableH = 0;
+		SDL_GL_GetDrawableSize(gScreen, &drawableW, &drawableH);
+		if (drawableW <= 0 || drawableH <= 0) { drawableW = width; drawableH = height; }
+
+		// Aquaria's wide-screen projection must use the real Android drawable,
+		// not the desktop 800x600 startup dimensions.
+		this->width = drawableW;
+		this->height = drawableH;
+		aspectX = drawableW;
+		aspectY = drawableH;
+		aspect = (float)drawableW / (float)drawableH;
+
+		gAquariaViewportX = 0;
+		gAquariaViewportY = 0;
+		gAquariaViewportW = drawableW;
+		gAquariaViewportH = drawableH;
+		glViewport(0, 0, drawableW, drawableH);
+		glScissor(0, 0, drawableW, drawableH);
+		debugLog("Android full drawable " + std::to_string(drawableW) + "x" + std::to_string(drawableH));
+	}
+#else
 	glViewport(0, 0, width, height);
 	glScissor(0, 0, width, height);
+#endif
 
 	std::ostringstream os2;
 	os2 << "Video Driver Name [" << name << "]";
@@ -2502,6 +2558,18 @@ void Core::setPixelScale(int pixelScaleX, int pixelScaleY)
 
 void Core::enable2DWide(int rx, int ry)
 {
+#ifdef __ANDROID__
+	if (gScreen) {
+		int drawableW = 0, drawableH = 0;
+		SDL_GL_GetDrawableSize(gScreen, &drawableW, &drawableH);
+		if (drawableW > 0 && drawableH > 0) {
+			rx = drawableW;
+			ry = drawableH;
+			width = drawableW;
+			height = drawableH;
+		}
+	}
+#endif
 	float aspect = float(rx) / float(ry);
 	if (aspect >= 1.3f)
 	{
@@ -3585,7 +3653,17 @@ void Core::pollEvents()
 
 		if (mouse.buttonsEnabled)
 		{
+#ifdef __ANDROID__
+			if (gAquariaTouchReleasePending) {
+				mouse.buttons.left = UP;
+				debugLog("ANDROID_TOUCH: release applied (UP)");
+				gAquariaTouchReleasePending = false;
+			} else {
+				mouse.buttons.left = gAquariaTouchPressed ? DOWN : (mousestate & SDL_BUTTON(1) ? DOWN : UP);
+			}
+#else
 			mouse.buttons.left		= mousestate & SDL_BUTTON(1)?DOWN:UP;
+#endif
 			mouse.buttons.right		= mousestate & SDL_BUTTON(3)?DOWN:UP;
 			mouse.buttons.middle	= mousestate & SDL_BUTTON(2)?DOWN:UP;
 
@@ -3610,9 +3688,25 @@ void Core::pollEvents()
 
 
 	SDL_Event event;
-
-	
-
+#ifdef BBGE_BUILD_SDL2
+#ifdef __ANDROID__
+	auto setAndroidTouchPosition = [this, &warpMouse](float nx, float ny) {
+		// SDL_FingerEvent coordinates are normalized to the complete Android
+		// window (0..1). Map the normalized position directly into Aquaria's
+		// virtual coordinate space. Do not divide by Core::width/height here:
+		// on Android those are drawable pixels, while SDL touch coordinates
+		// are window-relative, which caused the cursor to drift away from
+		// the actual finger on high-density displays.
+		mouse.lastPosition = mouse.position;
+		mouse.position.x = nx * float(virtualWidth) - getVirtualOffX();
+		mouse.position.y = ny * float(virtualHeight) - getVirtualOffY();
+		mouse.change = mouse.position - mouse.lastPosition;
+		// Touch is an absolute pointer: never apply mouse acceleration or
+		// constraint warping to a finger position.
+		warpMouse = false;
+	};
+#endif
+#endif
 	while ( SDL_PollEvent (&event) ) {
 		switch (event.type) {
 			case SDL_KEYDOWN:
@@ -3670,6 +3764,48 @@ void Core::pollEvents()
 			break;
 
 			#ifdef BBGE_BUILD_SDL2
+#ifdef __ANDROID__
+			case SDL_FINGERDOWN:
+				if (_hasFocus && updateMouse && !gAquariaTouchPressed) {
+					gAquariaTouchPressed = true;
+					gAquariaActiveFinger = event.tfinger.fingerId;
+					debugLog("ANDROID_TOUCH: FINGERDOWN");
+					setAndroidTouchPosition(event.tfinger.x, event.tfinger.y);
+					mouse.buttons.left = DOWN;
+					mouse.pure_buttons.left = DOWN;
+				}
+				break;
+			case SDL_FINGERMOTION:
+				if (_hasFocus && updateMouse && gAquariaTouchPressed && event.tfinger.fingerId == gAquariaActiveFinger)
+					setAndroidTouchPosition(event.tfinger.x, event.tfinger.y);
+				break;
+			case SDL_FINGERUP:
+				if (gAquariaTouchPressed && event.tfinger.fingerId == gAquariaActiveFinger) {
+					setAndroidTouchPosition(event.tfinger.x, event.tfinger.y);
+					gAquariaTouchPressed = false;
+					// Keep the press visible for one update cycle so quick taps
+					// are not lost when FINGERDOWN and FINGERUP arrive together.
+					gAquariaTouchReleasePending = true;
+					debugLog("ANDROID_TOUCH: FINGERUP queued release");
+					mouse.buttons.left = DOWN;
+					mouse.pure_buttons.left = DOWN;
+				}
+				break;
+#endif
+			case SDL_MOUSEBUTTONDOWN:
+				if (_hasFocus && updateMouse) {
+					if (event.button.button == SDL_BUTTON_LEFT) mouse.buttons.left = DOWN;
+					else if (event.button.button == SDL_BUTTON_RIGHT) mouse.buttons.right = DOWN;
+					else if (event.button.button == SDL_BUTTON_MIDDLE) mouse.buttons.middle = DOWN;
+				}
+				break;
+			case SDL_MOUSEBUTTONUP:
+				if (_hasFocus && updateMouse) {
+					if (event.button.button == SDL_BUTTON_LEFT) mouse.buttons.left = UP;
+					else if (event.button.button == SDL_BUTTON_RIGHT) mouse.buttons.right = UP;
+					else if (event.button.button == SDL_BUTTON_MIDDLE) mouse.buttons.middle = UP;
+				}
+				break;
 			case SDL_WINDOWEVENT:
 			{
 				if (event.window.event == SDL_WINDOWEVENT_CLOSE)

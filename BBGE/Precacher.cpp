@@ -114,6 +114,18 @@ void Precacher::precacheTex(const std::string &tex)
 	{
 		if (loadProgressCallback)
 			loadProgressCallback();
+
+		// Precache lists may contain optional textures absent from a platform
+		// data set. Do not create render objects for resources that cannot load.
+		const std::string resolvedPath =
+			(tex.find(basedir) != std::string::npos) ? tex : basedir + tex;
+		// Texture::load accepts extensionless names and falls back to .png.
+		if (!core->exists(resolvedPath) && !core->exists(resolvedPath + ".png"))
+		{
+			debugLog("PRECACHE: optional texture missing, skipped: " + resolvedPath);
+			return;
+		}
+
 		std::string t = tex;
 		if (tex.find(basedir) != std::string::npos)
 		{

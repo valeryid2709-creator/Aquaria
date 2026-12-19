@@ -161,9 +161,17 @@ bool SplitURI(const std::string& uri, std::string& host, std::string& file, int&
     size_t colon = host.find(':');
     if(colon != std::string::npos)
     {
-        port = atoi(host.c_str() + colon);
-        host.erase(port);
+        // Parse the port after ':' and remove the suffix at the colon position.
+        const char *portText = host.c_str() + colon + 1;
+        char *end = NULL;
+        long parsedPort = strtol(portText, &end, 10);
+        if (portText == end || *end != '\0' || parsedPort <= 0 || parsedPort > 65535)
+            return false;
+        port = (int)parsedPort;
+        host.erase(colon);
     }
+    if (host.empty())
+        return false;
 
     return true;
 }
@@ -180,7 +188,8 @@ static bool _SetNonBlocking(SOCKET s, bool nonblock)
     int tmp = ::fcntl(s, F_GETFL);
     if(tmp < 0)
         return false;
-    if(::fcntl(s, F_SETFL, nonblock ? (tmp|O_NONBLOCK) : (tmp|=~O_NONBLOCK)) < 0)
+    const int flags = nonblock ? (tmp | O_NONBLOCK) : (tmp & ~O_NONBLOCK);
+    if(::fcntl(s, F_SETFL, flags) < 0)
         return false;
 #endif
     return true;
@@ -285,10 +294,25 @@ bool TcpSocket::open(const char *host /* = NULL */, unsigned int port /* = 0 */)
     if (::connect(s, (sockaddr*)&addr, sizeof(sockaddr)))
     {
         traceprint("CONNECT ERROR: %s\n", _GetErrorStr(_GetError()).c_str());
+#ifdef _WIN32
+        ::closesocket(s);
+#else
+        ::close(s);
+#endif
         return false;
     }
 
-    _SetNonBlocking(s, _nonblocking); // restore setting if it was set in invalid state. static call because _s is intentionally still invalid here.
+    // Do not retain a socket if its requested blocking mode cannot be set.
+    if (!_SetNonBlocking(s, _nonblocking))
+    {
+#ifdef _WIN32
+        ::closesocket(s);
+#else
+        ::close(s);
+#endif
+        return false;
+    }
+
     _s = s; // set the socket handle when we are really sure we are connected, and things are set up
 
     _OnOpen();

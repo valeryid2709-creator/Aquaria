@@ -3,16 +3,25 @@ package org.aquaria.launcher;
 import android.app.Activity;
 import android.app.ProgressDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.SeekBar;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Switch;
 
 import org.libsdl.app.SDLActivity;
+import androidx.core.content.FileProvider;
 
 import java.io.BufferedInputStream;
 import java.io.File;
@@ -30,6 +39,9 @@ public final class DataImportActivity extends Activity {
     private TextView status;
     private TextView launchStatus;
     private boolean gameWasLaunched = false;
+    private static final String PREFS = "aquaria_launcher";
+    private static final String PREF_SHOW_SPLASH = "show_splash";
+    public static final String EXTRA_SHARE_REPORT = "org.aquaria.launcher.SHARE_REPORT";
 
     @Override
     protected void onResume() {
@@ -42,12 +54,22 @@ public final class DataImportActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        recoverInterruptedInstall();
+        if (!recoverInterruptedInstall()) {
+            showRecoveryErrorScreen();
+            return;
+        }
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_SHARE_REPORT, false)) {
+            shareDiagnostics();
+            showMainScreen();
+            return;
+        }
         File root = getFilesDir();
         // Older builds copied only data/. Force a full import if sibling game assets are absent.
         if (new File(root, "data").isDirectory()
                 && new File(root, "gfx").isDirectory()
-                && new File(root, "scripts").isDirectory()) {
+                && new File(root, "scripts").isDirectory()
+                && new File(root, "mus").isDirectory()
+                && new File(root, "sfx").isDirectory()) {
             showMainScreen();
         } else {
             showImportScreen();
@@ -61,7 +83,7 @@ public final class DataImportActivity extends Activity {
         int pad = dp(24);
         layout.setPadding(pad, pad, pad, pad);
         TextView title = new TextView(this);
-        title.setText("Aquaria 2.9 — диагностика");
+        title.setText("Aquaria 2.15 — полная диагностика");
         title.setTextSize(24);
         title.setGravity(Gravity.CENTER);
         layout.addView(title, new LinearLayout.LayoutParams(-1, -2));
@@ -85,6 +107,12 @@ public final class DataImportActivity extends Activity {
         LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(-1, -2);
         startParams.topMargin = dp(22);
         layout.addView(start, startParams);
+        Button settings = new Button(this);
+        settings.setText("Настройки");
+        settings.setOnClickListener(v -> showSettingsScreen());
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(-1, -2);
+        settingsParams.topMargin = dp(10);
+        layout.addView(settings, settingsParams);
         Button logs = new Button(this);
         logs.setText("Поделиться журналом запуска");
         logs.setOnClickListener(v -> shareDiagnostics());
@@ -94,32 +122,443 @@ public final class DataImportActivity extends Activity {
         setContentView(layout);
     }
 
+
+    private void showSettingsScreen() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        int pad = dp(24);
+        layout.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText("Настройки запуска");
+        title.setTextSize(24);
+        title.setGravity(Gravity.CENTER);
+        layout.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView description = new TextView(this);
+        description.setText("По умолчанию заставка отключена. Изменение применяется при следующем запуске игры.");
+        description.setTextSize(15);
+        description.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams descParams = new LinearLayout.LayoutParams(-1, -2);
+        descParams.topMargin = dp(16);
+        layout.addView(description, descParams);
+
+        Switch splash = new Switch(this);
+        splash.setText("Показывать заставку");
+        splash.setTextSize(17);
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        splash.setChecked(prefs.getBoolean(PREF_SHOW_SPLASH, false));
+        LinearLayout.LayoutParams switchParams = new LinearLayout.LayoutParams(-1, -2);
+        switchParams.topMargin = dp(24);
+        layout.addView(splash, switchParams);
+        splash.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean(PREF_SHOW_SPLASH, checked).apply());
+
+        Button controls = new Button(this);
+        controls.setText("Настроить управление");
+        controls.setOnClickListener(v -> showControlEditor());
+        LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(-1, -2);
+        controlsParams.topMargin = dp(14);
+        layout.addView(controls, controlsParams);
+
+        Button back = new Button(this);
+        back.setText("Назад");
+        back.setOnClickListener(v -> showMainScreen());
+        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(-1, -2);
+        backParams.topMargin = dp(20);
+        layout.addView(back, backParams);
+        setContentView(layout);
+    }
+
+    private static final String[] CONTROL_IDS = {"stick", "sing", "boost", "action", "menu"};
+    private static final String[] CONTROL_LABELS = {"Джойстик", "Пение", "Ускорение", "Действие", "Меню"};
+    private JSONObject readControlLayout() {
+        File file = new File(getFilesDir(), "aquaria_controls.json");
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+            StringBuilder data = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) data.append(line);
+            return new JSONObject(data.toString());
+        } catch (Exception ignored) {
+            JSONObject root = new JSONObject();
+            try {
+                for (int i = 0; i < CONTROL_IDS.length; i++) {
+                    JSONObject item = new JSONObject();
+                    item.put("x", i == 0 ? 0.16 : 0.78);
+                    item.put("y", i == 0 ? 0.72 : 0.25 + (i - 1) * 0.16);
+                    item.put("scale", 1.0);
+                    item.put("visible", true);
+                    root.put(CONTROL_IDS[i], item);
+                }
+            } catch (Exception ignoredAgain) { }
+            return root;
+        }
+    }
+
+    private void saveControlLayout(JSONObject layout) {
+        File file = new File(getFilesDir(), "aquaria_controls.json");
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(layout.toString().getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            android.widget.Toast.makeText(this, "Раскладка сохранена", android.widget.Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "Ошибка сохранения: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showControlEditor() {
+        JSONObject config = readControlLayout();
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(12), dp(8), dp(12), dp(8));
+        TextView heading = new TextView(this);
+        heading.setText("Редактор сенсорного управления");
+        heading.setTextSize(20);
+        heading.setGravity(Gravity.CENTER);
+        root.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
+        FrameLayout stage = new FrameLayout(this);
+        stage.setBackgroundColor(0xff142633);
+        LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        stageParams.topMargin = dp(8);
+        stageParams.bottomMargin = dp(8);
+        root.addView(stage, stageParams);
+
+        TextView hint = new TextView(this);
+        hint.setText("Выбери элемент, затем перетаскивай его. Размер меняется ползунком.");
+        hint.setTextSize(13);
+        root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+
+        SeekBar sizeBar = new SeekBar(this);
+        sizeBar.setMax(180);
+        sizeBar.setProgress(80);
+        LinearLayout selectors = new LinearLayout(this);
+        selectors.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < CONTROL_IDS.length; i++) {
+            final int index = i;
+            Button choose = new Button(this);
+            choose.setText(CONTROL_LABELS[i]);
+            choose.setTextSize(10);
+            selectors.addView(choose, new LinearLayout.LayoutParams(0, dp(46), 1));
+            choose.setOnClickListener(v -> {
+                selectedControlIndex[0] = index;
+                updateEditorSelection(stage, config, selectedViews, sizeBar);
+            });
+        }
+        root.addView(selectors);
+
+        root.addView(sizeBar, new LinearLayout.LayoutParams(-1, -2));
+        TextView sizeLabel = new TextView(this);
+        sizeLabel.setText("Размер: 100%");
+        sizeLabel.setGravity(Gravity.CENTER);
+        root.addView(sizeLabel);
+        sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                double scale = (20 + progress) / 100.0;
+                try {
+                    JSONObject item = config.getJSONObject(CONTROL_IDS[selectedControlIndex[0]]);
+                    item.put("scale", scale);
+                    View view = selectedViews[selectedControlIndex[0]];
+                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams)view.getLayoutParams();
+                    int base = dp(selectedControlIndex[0] == 0 ? 92 : 64);
+                    lp.width = Math.max(dp(24), (int)(base * scale));
+                    lp.height = lp.width;
+                    view.setLayoutParams(lp);
+                    sizeLabel.setText("Размер: " + (20 + progress) + "%");
+                } catch (Exception ignored) { }
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+
+        View[] views = new View[CONTROL_IDS.length];
+        for (int i = 0; i < CONTROL_IDS.length; i++) {
+            final int index = i;
+            Button control = new Button(this);
+            control.setText(i == 0 ? "✥" : new String[]{"", "♪", "»", "●", "Ⅱ"}[i]);
+            control.setTextSize(20);
+            control.setAllCaps(false);
+            JSONObject item = config.optJSONObject(CONTROL_IDS[i]);
+            if (item == null) item = new JSONObject();
+            double scale = item.optDouble("scale", 1.0);
+            float nx = (float)item.optDouble("x", i == 0 ? 0.16 : 0.78);
+            float ny = (float)item.optDouble("y", i == 0 ? 0.72 : 0.25 + (i - 1) * 0.16);
+            int base = dp(i == 0 ? 92 : 64);
+            int side = Math.max(dp(24), (int)(base * scale));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(side, side);
+            control.setX(Math.max(0, nx * getResources().getDisplayMetrics().widthPixels - side / 2f));
+            control.setY(Math.max(0, ny * getResources().getDisplayMetrics().heightPixels * 0.65f - side / 2f));
+            control.setBackgroundTintList(android.content.res.ColorStateList.valueOf(i == 0 ? 0xff426d82 : 0xff31566a));
+            stage.addView(control, lp);
+            views[i] = control;
+            control.setOnTouchListener(new View.OnTouchListener() {
+                float downX, downY, startX, startY;
+                public boolean onTouch(View view, MotionEvent event) {
+                    selectedControlIndex[0] = index;
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        downX = event.getRawX(); downY = event.getRawY();
+                        startX = view.getX(); startY = view.getY();
+                        updateEditorSelection(stage, config, selectedViews, sizeBar);
+                        return true;
+                    }
+                    if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                        float maxX = Math.max(0, stage.getWidth() - view.getWidth());
+                        float maxY = Math.max(0, stage.getHeight() - view.getHeight());
+                        view.setX(Math.max(0, Math.min(maxX, startX + event.getRawX() - downX)));
+                        view.setY(Math.max(0, Math.min(maxY, startY + event.getRawY() - downY)));
+                        try {
+                            JSONObject item = config.getJSONObject(CONTROL_IDS[index]);
+                            item.put("x", (view.getX() + view.getWidth()/2f) / Math.max(1, stage.getWidth()));
+                            item.put("y", (view.getY() + view.getHeight()/2f) / Math.max(1, stage.getHeight()));
+                        } catch (Exception ignored) {}
+                        return true;
+                    }
+                    return event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL;
+                }
+            });
+        }
+        selectedViews[0] = views[0];
+        // Keep references for selection and size updates in this editor instance.
+        editorViews = views;
+        Button save = new Button(this);
+        save.setText("Сохранить раскладку");
+        save.setOnClickListener(v -> { saveControlLayout(config); showSettingsScreen(); });
+        root.addView(save, new LinearLayout.LayoutParams(-1, -2));
+        Button reset = new Button(this);
+        reset.setText("Сбросить стандартную раскладку");
+        reset.setOnClickListener(v -> {
+            new File(getFilesDir(), "aquaria_controls.json").delete();
+            showControlEditor();
+        });
+        root.addView(reset, new LinearLayout.LayoutParams(-1, -2));
+        Button back = new Button(this);
+        back.setText("Назад");
+        back.setOnClickListener(v -> showSettingsScreen());
+        root.addView(back, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(root);
+        stage.post(() -> updateEditorSelection(stage, config, selectedViews, sizeBar));
+    }
+
+    private final int[] selectedControlIndex = {0};
+    private View[] editorViews;
+    private View[] selectedViews = new View[5];
+    private void updateEditorSelection(FrameLayout stage, JSONObject config, View[] views, SeekBar sizeBar) {
+        if (editorViews != null) System.arraycopy(editorViews, 0, views, 0, Math.min(views.length, editorViews.length));
+        try {
+            JSONObject item = config.getJSONObject(CONTROL_IDS[selectedControlIndex[0]]);
+            sizeBar.setProgress(Math.max(0, Math.min(180, (int)Math.round(item.optDouble("scale", 1.0) * 100) - 20)));
+        } catch (Exception ignored) {}
+        if (views[selectedControlIndex[0]] != null) views[selectedControlIndex[0]].bringToFront();
+    }
+
+    private void writeSplashPreferenceForNative() {
+        File marker = new File(getFilesDir(), "aquaria_show_splash");
+        boolean show = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_SHOW_SPLASH, false);
+        try {
+            if (show) {
+                try (FileOutputStream out = new FileOutputStream(marker)) {
+                    out.write('1');
+                }
+            } else if (marker.exists() && !marker.delete()) {
+                android.util.Log.w("AquariaLauncher", "Could not remove splash marker");
+            }
+        } catch (Exception e) {
+            android.util.Log.e("AquariaLauncher", "Could not save splash setting for native game", e);
+        }
+    }
+
     private void shareDiagnostics() {
         File logFile = new File(getFilesDir(), "debug.log");
-        if (!logFile.isFile()) {
-            android.widget.Toast.makeText(this, "Журнал пока не создан. Сначала запустите игру.", android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
-        StringBuilder content = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new FileReader(logFile))) {
-            ArrayList<String> lines = new ArrayList<>();
-            String line;
-            while ((line = reader.readLine()) != null) lines.add(line);
-            int start = Math.max(0, lines.size() - 140);
-            content.append("AQUARIA COMPACT DIAGNOSTIC REPORT\n");
-            content.append("Total log lines: ").append(lines.size()).append("\n");
-            content.append("--- LAST ").append(lines.size() - start).append(" LINES ---\n");
-            for (int i = start; i < lines.size(); i++) content.append(lines.get(i)).append('\n');
-            content.append("--- END REPORT ---\n");
+        StringBuilder report = new StringBuilder(256 * 1024);
+        report.append("AQUARIA FULL DIAGNOSTIC v4\n");
+        report.append("Report time: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", java.util.Locale.US).format(new java.util.Date())).append('\n');
+        report.append("\n=== DEVICE / ANDROID ===\n");
+        report.append("Manufacturer: ").append(android.os.Build.MANUFACTURER).append('\n');
+        report.append("Brand: ").append(android.os.Build.BRAND).append('\n');
+        report.append("Model: ").append(android.os.Build.MODEL).append('\n');
+        report.append("Device: ").append(android.os.Build.DEVICE).append('\n');
+        report.append("Product: ").append(android.os.Build.PRODUCT).append('\n');
+        report.append("Hardware: ").append(android.os.Build.HARDWARE).append('\n');
+        report.append("Board: ").append(android.os.Build.BOARD).append('\n');
+        report.append("Bootloader: ").append(android.os.Build.BOOTLOADER).append('\n');
+        report.append("Android release: ").append(android.os.Build.VERSION.RELEASE).append('\n');
+        report.append("SDK: ").append(android.os.Build.VERSION.SDK_INT).append('\n');
+        report.append("Build ID: ").append(android.os.Build.ID).append('\n');
+        report.append("Fingerprint: ").append(android.os.Build.FINGERPRINT).append('\n');
+        report.append("Supported ABIs: ").append(java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS)).append('\n');
+        report.append("32-bit ABIs: ").append(java.util.Arrays.toString(android.os.Build.SUPPORTED_32_BIT_ABIS)).append('\n');
+        report.append("64-bit ABIs: ").append(java.util.Arrays.toString(android.os.Build.SUPPORTED_64_BIT_ABIS)).append('\n');
+        report.append("Processors: ").append(Runtime.getRuntime().availableProcessors()).append('\n');
+        report.append("Java VM: ").append(System.getProperty("java.vm.name")).append(' ').append(System.getProperty("java.vm.version")).append('\n');
+        report.append("Java version: ").append(System.getProperty("java.version")).append('\n');
+
+        report.append("\n=== APP / PROCESS ===\n");
+        report.append("Package: ").append(getPackageName()).append('\n');
+        report.append("App process: ").append(android.os.Build.VERSION.SDK_INT >= 28 ? android.app.Application.getProcessName() : getPackageName()).append('\n');
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            report.append("Version name: ").append(pi.versionName).append('\n');
+            report.append("Version code: ").append(android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode).append('\n');
+            report.append("First install: ").append(pi.firstInstallTime).append('\n');
+            report.append("Last update: ").append(pi.lastUpdateTime).append('\n');
         } catch (Exception e) {
-            android.widget.Toast.makeText(this, "Не удалось прочитать журнал: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+            report.append("Package metadata error: ").append(e).append('\n');
+        }
+        report.append("Native library dir: ").append(getApplicationInfo().nativeLibraryDir).append('\n');
+        report.append("Files dir: ").append(getFilesDir().getAbsolutePath()).append('\n');
+        report.append("Cache dir: ").append(getCacheDir().getAbsolutePath()).append('\n');
+
+        report.append("\n=== MEMORY / DISPLAY ===\n");
+        Runtime rt = Runtime.getRuntime();
+        report.append("Java heap total: ").append(rt.totalMemory()).append(" bytes\n");
+        report.append("Java heap free: ").append(rt.freeMemory()).append(" bytes\n");
+        report.append("Java heap max: ").append(rt.maxMemory()).append(" bytes\n");
+        report.append("Native allocated: ").append(android.os.Debug.getNativeHeapAllocatedSize()).append(" bytes\n");
+        report.append("Native heap free: ").append(android.os.Debug.getNativeHeapFreeSize()).append(" bytes\n");
+        report.append("Native heap size: ").append(android.os.Debug.getNativeHeapSize()).append(" bytes\n");
+        try {
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            ((android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mi);
+            report.append("System RAM total: ").append(mi.totalMem).append(" bytes\n");
+            report.append("System RAM available: ").append(mi.availMem).append(" bytes\n");
+            report.append("Low memory: ").append(mi.lowMemory).append('\n');
+            report.append("Memory threshold: ").append(mi.threshold).append(" bytes\n");
+        } catch (Exception e) { report.append("System memory query failed: ").append(e).append('\n'); }
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        report.append("Display: ").append(dm.widthPixels).append('x').append(dm.heightPixels)
+                .append(" density=").append(dm.density).append(" dpi=").append(dm.densityDpi)
+                .append(" scaledDensity=").append(dm.scaledDensity).append('\n');
+
+        report.append("\n=== STORAGE ===\n");
+        appendStorage(report, getFilesDir());
+        appendStorage(report, getCacheDir());
+        appendStorage(report, android.os.Environment.getDataDirectory());
+
+        report.append("\n=== GAME FILE INVENTORY ===\n");
+        String[] gameDirs = {"data", "gfx", "scripts", "mus", "sfx", "vox", "fonts", "shaders"};
+        for (String name : gameDirs) {
+            File dir = new File(getFilesDir(), name);
+            report.append(name).append(": exists=").append(dir.exists()).append(" directory=").append(dir.isDirectory());
+            if (dir.isDirectory()) {
+                long[] stats = countFiles(dir);
+                report.append(" files=").append(stats[0]).append(" bytes=").append(stats[1]);
+            }
+            report.append('\n');
+        }
+
+        report.append("\n=== COMPLETE PRIVATE GAME DIRECTORY INVENTORY ===\n");
+        appendFileInventory(report, getFilesDir(), "");
+
+        report.append("\n=== COMPLETE ENGINE LOG ===\n");
+        if (logFile.isFile()) {
+            report.append("Log path: ").append(logFile.getAbsolutePath()).append('\n');
+            report.append("Log bytes: ").append(logFile.length()).append('\n');
+            try (BufferedReader reader = new BufferedReader(new FileReader(logFile))) {
+                String line;
+                long lineNo = 0;
+                while ((line = reader.readLine()) != null) {
+                    report.append(String.format(java.util.Locale.US, "%06d ", ++lineNo)).append(line).append('\n');
+                }
+                report.append("Total log lines: ").append(lineNo).append('\n');
+            } catch (Exception e) {
+                report.append("LOG READ ERROR: ").append(e).append('\n');
+            }
+        } else {
+            report.append("debug.log does not exist.\n");
+        }
+        appendLogcat(report);
+
+        report.append("\n=== DIAGNOSTIC LIMITATIONS ===\n");
+        report.append("Android launcher cannot read another process' private memory or unrestricted system logcat.\n");
+        report.append("Native crash handler appends signal context, CPU registers, /proc/self/status and /proc/self/maps when permitted.\n");
+        report.append("A true native stack trace requires successful unwinding or an OS tombstone; register dumps alone are not a backtrace.\n");
+        report.append("=== END FULL DIAGNOSTIC ===\n");
+
+        File reportFile = new File(getFilesDir(), "diagnostic-report.txt");
+        try (FileOutputStream out = new FileOutputStream(reportFile)) {
+            out.write(report.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.flush();
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "Не удалось сохранить полный отчёт: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        Intent send = new Intent(Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "Aquaria Android startup log");
-        send.putExtra(Intent.EXTRA_TEXT, content.toString());
-        startActivity(Intent.createChooser(send, "Отправить журнал Aquaria"));
+
+        try {
+            Uri reportUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", reportFile);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, "Aquaria full diagnostic v4");
+            send.putExtra(Intent.EXTRA_TEXT, "Полный отчёт запуска Aquaria приложен отдельным TXT-файлом без обрезания.");
+            send.putExtra(Intent.EXTRA_STREAM, reportUri);
+            send.setClipData(android.content.ClipData.newUri(getContentResolver(), "Aquaria diagnostic", reportUri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, "Отправить полный отчёт Aquaria"));
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "Отчёт сохранён, но не удалось открыть отправку: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void appendLogcat(StringBuilder out) {
+        out.append("\n=== ANDROID LOGCAT (ACCESSIBLE TO THIS APP) ===\n");
+        Process process = null;
+        try {
+            process = new ProcessBuilder("logcat", "-d", "-v", "threadtime").redirectErrorStream(true).start();
+            try (BufferedReader reader = new BufferedReader(new java.io.InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) out.append(line).append('\n');
+            }
+            out.append("logcat exit code: ").append(process.waitFor()).append('\n');
+        } catch (Exception e) {
+            out.append("LOGCAT UNAVAILABLE: ").append(e).append('\n');
+            if (process != null) process.destroy();
+        }
+    }
+    private void appendStorage(StringBuilder out, File path) {
+        try {
+            android.os.StatFs stat = new android.os.StatFs(path.getAbsolutePath());
+            out.append(path.getAbsolutePath()).append(": total=").append(stat.getTotalBytes())
+                    .append(" available=").append(stat.getAvailableBytes())
+                    .append(" free=").append(stat.getFreeBytes()).append(" bytes\n");
+        } catch (Exception e) {
+            out.append(path).append(": storage query failed: ").append(e).append('\n');
+        }
+    }
+
+    private void appendFileInventory(StringBuilder out, File dir, String relativePath) {
+        File[] children = dir.listFiles();
+        if (children == null) {
+            out.append("UNREADABLE: ").append(relativePath).append('\n');
+            return;
+        }
+        java.util.Arrays.sort(children, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File child : children) {
+            String path = relativePath.length() == 0 ? child.getName() : relativePath + "/" + child.getName();
+            if (child.isDirectory()) {
+                out.append("DIR  ").append(path).append('\n');
+                appendFileInventory(out, child, path);
+            } else {
+                out.append("FILE ").append(path).append(" bytes=").append(child.length())
+                        .append(" modified=").append(child.lastModified()).append('\n');
+            }
+        }
+    }
+    private long[] countFiles(File dir) {
+        long files = 0;
+        long bytes = 0;
+        File[] children = dir.listFiles();
+        if (children == null) return new long[] {0, 0};
+        for (File child : children) {
+            if (child.isDirectory()) {
+                long[] nested = countFiles(child);
+                files += nested[0];
+                bytes += nested[1];
+            } else if (child.isFile()) {
+                files++;
+                bytes += child.length();
+            }
+        }
+        return new long[] {files, bytes};
     }
 
     private void showImportScreen() {
@@ -130,7 +569,7 @@ public final class DataImportActivity extends Activity {
         layout.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("Aquaria 2.9");
+        title.setText("Aquaria 2.15");
         title.setTextSize(26);
         title.setGravity(Gravity.CENTER);
         layout.addView(title, new LinearLayout.LayoutParams(-1, -2));
@@ -211,8 +650,10 @@ public final class DataImportActivity extends Activity {
 
                 if (!new File(staging, "data").isDirectory()
                         || !new File(staging, "gfx").isDirectory()
-                        || !new File(staging, "scripts").isDirectory()) {
-                    throw new Exception("Скопирована не полная папка игры: нужны каталоги data/, gfx/ и scripts/. Выберите именно корневую папку Aquaria.");
+                        || !new File(staging, "scripts").isDirectory()
+                        || !new File(staging, "mus").isDirectory()
+                        || !new File(staging, "sfx").isDirectory()) {
+                    throw new Exception("Скопирована не полная папка игры: нужны каталоги data/, gfx/, scripts/, mus/ и sfx/. Выберите корневую папку Aquaria.");
                 }
 
                 publishProgress(progress, 99, lastPercent);
@@ -356,19 +797,62 @@ public final class DataImportActivity extends Activity {
 
     // Recover a previous install if Android killed the process during the final
     // directory swap. A present destination wins; a missing one is restored.
-    private void recoverInterruptedInstall() {
+    private boolean recoverInterruptedInstall() {
         File destination = getFilesDir();
         File backup = new File(destination, "game.backup");
-        if (!backup.isDirectory()) return;
+        if (!backup.exists()) return true;
+        if (!backup.isDirectory()) {
+            android.util.Log.e("AquariaLauncher", "Recovery backup path is not a directory: " + backup);
+            return false;
+        }
         File[] saved = backup.listFiles();
-        if (saved != null) {
-            for (File old : saved) {
-                File target = new File(destination, old.getName());
-                if (target.exists()) deleteRecursively(old);
-                else old.renameTo(target);
+        if (saved == null) {
+            android.util.Log.e("AquariaLauncher", "Cannot list recovery backup: " + backup);
+            return false;
+        }
+        for (File old : saved) {
+            File target = new File(destination, old.getName());
+            if (target.exists()) {
+                // The destination may be a partially copied replacement from
+                // the interrupted import. Prefer restoring the saved original.
+                deleteRecursively(target);
+                if (target.exists()) {
+                    android.util.Log.e("AquariaLauncher", "Cannot clear interrupted install entry: " + target);
+                    return false;
+                }
+            }
+            if (!old.renameTo(target)) {
+                // Preserve the remaining backup; it may be the only complete
+                // copy of the user's previous game installation.
+                android.util.Log.e("AquariaLauncher", "Cannot restore recovery entry: " + old);
+                return false;
             }
         }
         deleteRecursively(backup);
+        return !backup.exists();
+    }
+
+    private void showRecoveryErrorScreen() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        int pad = dp(24);
+        layout.setPadding(pad, pad, pad, pad);
+        TextView message = new TextView(this);
+        message.setText("Не удалось восстановить предыдущую установку Aquaria. Резервная папка сохранена, чтобы не потерять игровые файлы. Освободите место в памяти устройства и повторите восстановление.");
+        message.setTextSize(16);
+        message.setGravity(Gravity.CENTER);
+        layout.addView(message, new LinearLayout.LayoutParams(-1, -2));
+        Button retry = new Button(this);
+        retry.setText("Повторить восстановление");
+        retry.setOnClickListener(v -> {
+            if (recoverInterruptedInstall()) recreate();
+            else message.setText("Восстановление всё ещё не удалось. Резервные файлы сохранены: проверьте свободное место и доступность памяти устройства.");
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(18);
+        layout.addView(retry, params);
+        setContentView(layout);
     }
 
     // Install only after a complete staging copy. Keep old resources until each
@@ -418,9 +902,10 @@ public final class DataImportActivity extends Activity {
     }
 
     private void launchGame() {
+        writeSplashPreferenceForNative();
         gameWasLaunched = true;
         if (launchStatus != null) launchStatus.setText("Aquaria запущена в отдельном процессе. Если движок аварийно завершится, лаунчер останется доступен.");
-        startActivity(new Intent(this, SDLActivity.class));
+        startActivity(new Intent(this, AquariaGameActivity.class));
         // Keep the launcher underneath SDLActivity. The game runs in :game,
         // so a native crash cannot terminate this launcher process.
     }

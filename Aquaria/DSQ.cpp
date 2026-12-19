@@ -4695,6 +4695,15 @@ void DSQ::fade(float alpha, float time)
 void DSQ::toggleCursor(bool v, float time)
 {
 	if (!cursor) return;
+#ifdef __ANDROID__
+	// Android uses direct finger input. The desktop cursor sprite is a
+	// misleading floating marker on touchscreens, so keep it hidden while
+	// retaining the underlying cursor coordinates for hit-testing/gameplay.
+	(void)v;
+	(void)time;
+	cursor->alpha = 0;
+	return;
+#else
 	float t = time;
 	if (time == -1)
 		t = 0.1;
@@ -4702,6 +4711,7 @@ void DSQ::toggleCursor(bool v, float time)
 		cursor->alpha.interpolateTo(0, t);
 	else
 		cursor->alpha.interpolateTo(1, t);
+#endif
 }
 
 void DSQ::playVisualEffect(int vfx, Vector position, Entity *target)

@@ -3609,12 +3609,43 @@ void Core::pollEvents()
 
 
 
-	SDL_Event event;
+	// SDL Android reports screen taps as finger events. Aquaria's GUI and
+	// Lua title menu consume the legacy mouse button state, so bridge a single
+	// active finger to the left mouse button here.
+#if defined(BBGE_BUILD_SDL2)
+	static bool fingerTouchDown = false;
+	bool mouseLeftDown = false;
+	if (updateMouse)
+	{
+		int touchMouseX = 0, touchMouseY = 0;
+		Uint8 touchMouseState = SDL_GetMouseState(&touchMouseX, &touchMouseY);
+		mouseLeftDown = (touchMouseState & SDL_BUTTON(1)) != 0;
+	}
+#endif
 
-	
+	SDL_Event event;
 
 	while ( SDL_PollEvent (&event) ) {
 		switch (event.type) {
+#if defined(BBGE_BUILD_SDL2)
+			case SDL_FINGERDOWN:
+			case SDL_FINGERMOTION:
+			case SDL_FINGERUP:
+			{
+				if (_hasFocus && updateMouse)
+				{
+					mouse.lastPosition = mouse.position;
+					mouse.position.x = event.tfinger.x * virtualWidth - getVirtualOffX();
+					mouse.position.y = event.tfinger.y * virtualHeight;
+					mouse.change = mouse.position - mouse.lastPosition;
+					if (event.type == SDL_FINGERDOWN)
+						fingerTouchDown = true;
+					else if (event.type == SDL_FINGERUP)
+						fingerTouchDown = false;
+				}
+			}
+			break;
+#endif
 			case SDL_KEYDOWN:
 			{
 				#if __APPLE__
@@ -3759,6 +3790,16 @@ void Core::pollEvents()
 			break;
 		}
 	}
+
+#if defined(BBGE_BUILD_SDL2)
+	// Keep the synthetic mouse press alive for the complete finger-down
+	// interval; SDL_GetMouseState alone is not reliable for Android touch.
+	if (updateMouse && mouse.buttonsEnabled)
+	{
+		mouse.buttons.left = (mouseLeftDown || fingerTouchDown) ? DOWN : UP;
+		mouse.pure_buttons.left = mouse.buttons.left;
+	}
+#endif
 
 	if (updateMouse)
 	{

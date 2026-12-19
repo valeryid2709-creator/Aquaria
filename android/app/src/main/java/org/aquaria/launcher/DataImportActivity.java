@@ -41,6 +41,7 @@ public final class DataImportActivity extends Activity {
     private boolean gameWasLaunched = false;
     private static final String PREFS = "aquaria_launcher";
     private static final String PREF_SHOW_SPLASH = "show_splash";
+    public static final String EXTRA_SHARE_REPORT = "org.aquaria.launcher.SHARE_REPORT";
 
     @Override
     protected void onResume() {
@@ -55,6 +56,10 @@ public final class DataImportActivity extends Activity {
         super.onCreate(state);
         if (!recoverInterruptedInstall()) {
             showRecoveryErrorScreen();
+            return;
+        }
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_SHARE_REPORT, false)) {
+            shareDiagnostics();
             return;
         }
         File root = getFilesDir();

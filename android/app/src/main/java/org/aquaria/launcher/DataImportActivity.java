@@ -904,7 +904,7 @@ public final class DataImportActivity extends Activity {
         writeSplashPreferenceForNative();
         gameWasLaunched = true;
         if (launchStatus != null) launchStatus.setText("Aquaria запущена в отдельном процессе. Если движок аварийно завершится, лаунчер останется доступен.");
-        startActivity(new Intent(this, SDLActivity.class));
+        startActivity(new Intent(this, AquariaGameActivity.class));
         // Keep the launcher underneath SDLActivity. The game runs in :game,
         // so a native crash cannot terminate this launcher process.
     }

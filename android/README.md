@@ -19,4 +19,4 @@ The native engine changes its working directory to SDL's private internal storag
 
 ## Current limitations
 
-A successful ARM64 APK build does not by itself prove runtime compatibility on every Android device. Rendering, audio, touch controls, and a complete playthrough still require on-device testing. The current launcher implements the first-run game-data import; touch-specific gameplay controls remain to be completed.
+A successful ARM64 APK build does not by itself prove runtime compatibility on every Android device. Rendering, audio, touch controls, and a complete playthrough still require on-device testing. The current launcher implements the first-run game-data import. Android finger taps are bridged to mouse clicks for menu and GUI interaction; touch-specific gameplay controls remain to be completed.

@@ -3614,13 +3614,8 @@ void Core::pollEvents()
 	// active finger to the left mouse button here.
 #if defined(BBGE_BUILD_SDL2)
 	static bool fingerTouchDown = false;
-	bool mouseLeftDown = false;
-	if (updateMouse)
-	{
-		int touchMouseX = 0, touchMouseY = 0;
-		Uint8 touchMouseState = SDL_GetMouseState(&touchMouseX, &touchMouseY);
-		mouseLeftDown = (touchMouseState & SDL_BUTTON(1)) != 0;
-	}
+	static bool tapReleasePending = false;
+	bool mouseLeftDown = mouse.buttonsEnabled && mouse.buttons.left == DOWN;
 #endif
 
 	SDL_Event event;
@@ -3641,7 +3636,29 @@ void Core::pollEvents()
 					if (event.type == SDL_FINGERDOWN)
 						fingerTouchDown = true;
 					else if (event.type == SDL_FINGERUP)
+					{
+						if (fingerTouchDown) tapReleasePending = true;
 						fingerTouchDown = false;
+					}
+				}
+			}
+			break;
+			case SDL_MOUSEBUTTONDOWN:
+			case SDL_MOUSEBUTTONUP:
+			{
+				if (_hasFocus && updateMouse && event.button.button == SDL_BUTTON_LEFT)
+				{
+					mouse.lastPosition = mouse.position;
+					mouse.position.x = event.button.x * (float(virtualWidth)/float(getWindowWidth())) - getVirtualOffX();
+					mouse.position.y = event.button.y * (float(virtualHeight)/float(getWindowHeight()));
+					mouse.change = mouse.position - mouse.lastPosition;
+					if (event.type == SDL_MOUSEBUTTONDOWN)
+						mouseLeftDown = true;
+					else
+					{
+						if (mouseLeftDown) tapReleasePending = true;
+						mouseLeftDown = false;
+					}
 				}
 			}
 			break;
@@ -3796,8 +3813,9 @@ void Core::pollEvents()
 	// interval; SDL_GetMouseState alone is not reliable for Android touch.
 	if (updateMouse && mouse.buttonsEnabled)
 	{
-		mouse.buttons.left = (mouseLeftDown || fingerTouchDown) ? DOWN : UP;
+		mouse.buttons.left = (mouseLeftDown || fingerTouchDown || tapReleasePending) ? DOWN : UP;
 		mouse.pure_buttons.left = mouse.buttons.left;
+		tapReleasePending = false;
 	}
 #endif
 

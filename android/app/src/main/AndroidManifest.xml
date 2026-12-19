@@ -26,7 +26,7 @@
             </intent-filter>
         </activity>
         <activity
-            android:name="org.libsdl.app.SDLActivity"
+            android:name="org.aquaria.launcher.AquariaGameActivity"
             android:process=":game"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"
             android:exported="false"

@@ -176,7 +176,7 @@ private fun Bubble(text: String, time: String, outgoing: Boolean) {
             Text(text, color = Color(0xFF211D26), fontSize = 14.sp, lineHeight = 19.sp)
             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 Text(time, color = Color(0xFF827B89), fontSize = 9.sp)
-                if (outgoing) { Spacer(Modifier.width(3.dp)); Icon(Icons.Rounded.DoneAll, null, tint = VioletSoft, modifier = Modifier.size(13.dp)) }
+                if (outgoing) { Spacer(Modifier.width(3.dp)); Icon(Icons.Rounded.DoneAll, null, tint = Purple, modifier = Modifier.size(13.dp)) }
             }
         }
     }

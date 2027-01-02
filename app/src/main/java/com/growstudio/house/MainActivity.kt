@@ -101,7 +101,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         if (framePosted) Choreographer.getInstance().removeFrameCallback(frameCallback)
-        if (::viewer.isInitialized) viewer.destroyModel()
+        if (::viewer.isInitialized) viewer.destroy()
         super.onDestroy()
     }
 }

@@ -6,7 +6,7 @@ pub struct PlayerState {
     pitch: f32
 }
 
-@export
+@export("scene_init")
 pub fn scene_init(mut state: PlayerState) -> i32 {
     state.x = 0.0
     state.z = -2.7
@@ -15,7 +15,7 @@ pub fn scene_init(mut state: PlayerState) -> i32 {
     0
 }
 
-@export
+@export("scene_update")
 pub fn scene_update(
     mut state: PlayerState,
     move_x: f32,

@@ -1,4 +1,5 @@
 Package {
     name: "house_scene"
     entry: "scene.main"
+    ffi: Ffi { symbols: ["scene_init", "scene_update"] }
 }

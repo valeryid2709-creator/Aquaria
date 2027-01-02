@@ -40,6 +40,7 @@ jobs:
       - name: Check and compile Blood for Android arm64
         working-directory: blood
         run: |
+          mkdir -p ../app/src/main/jniLibs/arm64-v8a
           blood --version
           blood check
           blood build scene.main --target android-arm64 --emit staticlib -o ../app/src/main/jniLibs/arm64-v8a/libhouse_scene.a

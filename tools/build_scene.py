@@ -66,7 +66,9 @@ def import_asset(asset_id, target_pos, target_width):
     folder = CACHE / asset_id
     name = pathlib.Path(urllib.parse.urlparse(main["url"]).path).name or (asset_id + ".gltf")
     main_path = download(main["url"], folder / name)
-    include = variant.get("include") or {}
+    # Poly Haven nests dependencies inside the selected format record:
+    # files[id]["gltf"][resolution]["gltf"]["include"].
+    include = main.get("include") or variant.get("include") or {}
     include_by_name = {}
     for rel, item in include.items():
         if isinstance(item, dict) and item.get("url"):

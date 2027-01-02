@@ -14,11 +14,18 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
       - name: Install Android SDK tools
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
       - name: Install Blender
         run: |
-          sudo snap install blender --classic
+          sudo apt-get update
+          sudo apt-get install -y blender
           blender --version
       - name: Install Blood
         run: |

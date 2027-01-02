@@ -18,8 +18,8 @@ pub fn scene_init(mut state: PlayerState) -> i32 {
 @export
 pub fn scene_update(
     mut state: PlayerState,
-    forward: f32,
-    strafe: f32,
+    move_x: f32,
+    move_z: f32,
     look_x: f32,
     look_y: f32,
     delta_seconds: f32
@@ -28,9 +28,11 @@ pub fn scene_update(
     state.pitch += look_y
     if state.pitch > 1.35 { state.pitch = 1.35 }
     if state.pitch < -1.35 { state.pitch = -1.35 }
-    let speed = 2.2
-    state.x += strafe * speed * delta_seconds
-    state.z -= forward * speed * delta_seconds
+
+    let speed: f32 = 2.2
+    state.x += move_x * speed * delta_seconds
+    state.z += move_z * speed * delta_seconds
+
     if state.x > 5.55 { state.x = 5.55 }
     if state.x < -5.55 { state.x = -5.55 }
     if state.z > 4.0 { state.z = 4.0 }

@@ -204,8 +204,14 @@ def main():
     used = []
     for title, pos, width in wanted:
         asset_id, meta = find_asset(models, title)
-        if asset_id and import_asset(asset_id, pos, width):
+        if not asset_id:
+            print("Poly Haven model not found:", title)
+            continue
+        if import_asset(asset_id, pos, width):
             used.append((asset_id, meta.get("name", title)))
+
+    if not used:
+        raise RuntimeError("No external Poly Haven models were imported; refusing to export a placeholder-only scene")
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="SELECT")

@@ -30,17 +30,20 @@ class MainActivity : Activity() {
             val dt = if (previousFrame == 0L) 0.016f
                 else ((frameTimeNanos - previousFrame) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.05f)
             previousFrame = frameTimeNanos
+
             val look = controls.consumeLook()
-            NativeScene.step(player, controls.forward, controls.strafe, look.first, look.second, dt)
+            val yaw = player[2]
+            val moveX = sin(yaw) * controls.forward + cos(yaw) * controls.strafe
+            val moveZ = -cos(yaw) * controls.forward + sin(yaw) * controls.strafe
+            NativeScene.step(player, moveX, moveZ, look.first, look.second, dt)
 
             val x = player[0]
             val z = player[1]
-            val yaw = player[2]
             val pitch = player[3]
             val eyeY = 1.62f
-            val dirX = sin(yaw) * cos(pitch)
+            val dirX = sin(player[2]) * cos(pitch)
             val dirY = sin(pitch)
-            val dirZ = -cos(yaw) * cos(pitch)
+            val dirZ = -cos(player[2]) * cos(pitch)
             viewer.camera.lookAt(
                 x.toDouble(), eyeY.toDouble(), z.toDouble(),
                 (x + dirX).toDouble(), (eyeY + dirY).toDouble(), (z + dirZ).toDouble()
@@ -66,7 +69,7 @@ class MainActivity : Activity() {
 
         viewer = ModelViewer(surface, manipulator = null)
         viewer.scene.skybox = Skybox.Builder().color(0.48f, 0.68f, 0.88f, 1.0f).build(viewer.engine)
-        viewer.engine.lightManager.setDirection(viewer.light, 0.32f, -1.0f, -0.28f)
+        viewer.engine.lightManager.setDirection(viewer.light, 0.32, -1.0, -0.28)
 
         player = NativeScene.createState()
         try {
@@ -80,11 +83,11 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
-        super.onPause()
         if (framePosted) {
             Choreographer.getInstance().removeFrameCallback(frameCallback)
             framePosted = false
         }
+        super.onPause()
     }
 
     override fun onResume() {
@@ -203,5 +206,5 @@ private class TouchControlsView(context: android.content.Context) : View(context
 private object NativeScene {
     init { System.loadLibrary("house_scene_jni") }
     external fun createState(): FloatArray
-    external fun step(state: FloatArray, forward: Float, strafe: Float, lookX: Float, lookY: Float, dt: Float)
+    external fun step(state: FloatArray, moveX: Float, moveZ: Float, lookX: Float, lookY: Float, dt: Float)
 }

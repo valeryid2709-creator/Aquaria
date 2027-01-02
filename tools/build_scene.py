@@ -66,9 +66,46 @@ def import_asset(asset_id, target_pos, target_width):
     folder = CACHE / asset_id
     name = pathlib.Path(urllib.parse.urlparse(main["url"]).path).name or (asset_id + ".gltf")
     main_path = download(main["url"], folder / name)
-    for rel, item in (variant.get("include") or {}).items():
+    include = variant.get("include") or {}
+    include_by_name = {}
+    for rel, item in include.items():
         if isinstance(item, dict) and item.get("url"):
-            download(item["url"], folder.joinpath(*pathlib.PurePosixPath(rel).parts))
+            include_by_name[pathlib.PurePosixPath(rel).name.casefold()] = item
+
+    # glTF URIs are relative to the main .gltf file, not necessarily to
+    # the asset API's include-key directory. Resolve every referenced buffer
+    # and image explicitly so Blender never silently imports an empty asset.
+    try:
+        document = json.loads(main_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print("Invalid glTF document:", asset_id, exc)
+        return False
+
+    references = []
+    for section in ("buffers", "images"):
+        for entry in document.get(section, []):
+            uri = entry.get("uri")
+            if uri and not uri.startswith("data:"):
+                references.append(uri)
+
+    for uri in references:
+        relative = pathlib.PurePosixPath(urllib.parse.unquote(uri))
+        if relative.is_absolute() or ".." in relative.parts:
+            print("Unsafe glTF resource path:", asset_id, uri)
+            return False
+        resource_path = main_path.parent.joinpath(*relative.parts)
+        if resource_path.is_file():
+            continue
+        item = include.get(uri) or include_by_name.get(relative.name.casefold())
+        if not isinstance(item, dict) or not item.get("url"):
+            print("Missing glTF resource URL:", asset_id, uri,
+                  "available include keys:", list(include.keys())[:12])
+            return False
+        download(item["url"], resource_path)
+        if not resource_path.is_file():
+            print("Resource download did not create file:", asset_id, uri)
+            return False
+
     before = set(bpy.context.scene.objects)
     try:
         bpy.ops.import_scene.gltf(filepath=str(main_path))

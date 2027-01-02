@@ -22,11 +22,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Install Blender
+      - name: Install Blender and Python dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
-          blender --version
+          sudo apt-get install -y blender python3-numpy
+          blender --background --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
       - name: Install Blood
         run: |
           curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
@@ -34,11 +34,15 @@ jobs:
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
       - name: Build GLB scene and fetch licensed assets
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages
         run: blender --background --python tools/build_scene.py
-      - name: Compile Blood for Android arm64
+      - name: Check and compile Blood for Android arm64
+        working-directory: blood
         run: |
-          mkdir -p app/src/main/jniLibs/arm64-v8a
-          blood build blood --target android-arm64 --emit staticlib -o app/src/main/jniLibs/arm64-v8a/libhouse_scene.a
+          blood --version
+          blood check
+          blood build scene.main --target android-arm64 --emit staticlib -o ../app/src/main/jniLibs/arm64-v8a/libhouse_scene.a
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4

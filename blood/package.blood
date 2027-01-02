@@ -1,0 +1,4 @@
+Package {
+    name: "house_scene"
+    entry: "scene.main"
+}

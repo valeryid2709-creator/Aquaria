@@ -1,0 +1,1 @@
+The CI Blender pipeline generates house_scene.glb here before Gradle packaging.

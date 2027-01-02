@@ -1,0 +1,41 @@
+@repr(C) @derive(Copy)
+pub struct PlayerState {
+    x: f32
+    z: f32
+    yaw: f32
+    pitch: f32
+}
+
+@export
+pub fn scene_init(mut state: PlayerState) -> i32 {
+    state.x = 0.0
+    state.z = -2.7
+    state.yaw = 0.0
+    state.pitch = 0.0
+    0
+}
+
+@export
+pub fn scene_update(
+    mut state: PlayerState,
+    forward: f32,
+    strafe: f32,
+    look_x: f32,
+    look_y: f32,
+    delta_seconds: f32
+) -> i32 {
+    state.yaw += look_x
+    state.pitch += look_y
+    if state.pitch > 1.35 { state.pitch = 1.35 }
+    if state.pitch < -1.35 { state.pitch = -1.35 }
+    let speed = 2.2
+    state.x += strafe * speed * delta_seconds
+    state.z -= forward * speed * delta_seconds
+    if state.x > 5.55 { state.x = 5.55 }
+    if state.x < -5.55 { state.x = -5.55 }
+    if state.z > 4.0 { state.z = 4.0 }
+    if state.z < -4.0 { state.z = -4.0 }
+    0
+}
+
+pub fn main() {}

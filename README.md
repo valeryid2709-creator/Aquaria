@@ -1,13 +1,33 @@
-# Messenger
+# Suburban House — 3D first-person scene
 
-Android messenger interface prototype by Grow Studio.
+Тестовая сцена одноэтажного американского дома. Приложение запускается сразу в сцену, без меню.
 
-## Current stage
-Visual prototype only. Chat previews and messages are sample data; authentication, networking, delivery and persistence are not implemented.
+## План
+- Гостиная, совмещённая с кухней.
+- Спальня.
+- Кабинет / вторая спальня.
+- Коридор, соединяющий помещения.
+- За окнами: американский пригород, улица, соседние дома, деревья и автомобили.
+- Первое лицо, виртуальный джойстик слева и обзор справа.
+- Дневной свет и тени. Взаимодействия с предметами нет.
 
-## Stack
-- Kotlin
-- Jetpack Compose
-- Material 3
+## Технологии
+- Blood — состояние игрока, движение и базовая логика.
+- Filament — PBR-рендеринг, glTF/GLB и тени.
+- Android/Kotlin + JNI — запуск Activity, сенсорный ввод и мост к Blood.
+- Blender в CI — сборка единой GLB-сцены из архитектурного блока и внешних ассетов.
 
-Open this project in Android Studio and run the `app` configuration.
+Blood не является готовым 3D-движком, поэтому рендеринг вынесен в Filament. Blood собирается как Android arm64 static library и вызывается через JNI.
+
+## Ассеты и лицензии
+- Poly Haven: модели и материалы CC0.
+- NVIDIA SimReady: источник для выборочного добавления ассетов после проверки формата и лицензии. Весь датасет около 506 GB не скачивается целиком в Android-сборку.
+- Фактически включённые объекты и авторы записываются в assets/CREDITS.md.
+
+## Сборка
+GitHub Actions устанавливает Blood, Android SDK/NDK и Blender, создаёт house_scene.glb, компилирует Blood для Android arm64 и собирает debug APK.
+
+Debug APK — тестовая сборка, не release-подписанная и не предназначенная для публикации в магазине.
+
+## Статус
+Это начальная реализация каркаса проекта. До проверки GitHub Actions и установки APK на реальное устройство сцену нельзя считать собранной или проверенной на телефоне.

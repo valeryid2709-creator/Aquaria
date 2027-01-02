@@ -52,8 +52,8 @@ pub fn scene_update(
     else if next_z < -4.0 { state.z = -4.0 }
     else {
         let crosses_east_partition: bool =
-            (state.z < 0.42 && next_z >= 0.42) ||
-            (state.z > 0.42 && next_z <= 0.42)
+            (state.z < -0.42 && next_z >= -0.42) ||
+            (state.z > -0.42 && next_z <= -0.42)
         let outside_doorway: bool = next_x < 4.15 || next_x > 5.15
         if !crosses_east_partition || !outside_doorway { state.z = next_z }
     }

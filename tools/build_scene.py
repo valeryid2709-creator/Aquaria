@@ -25,14 +25,15 @@ def download(url, path):
         f.write(r.read())
     return path
 
-def material(name, color, roughness=0.8, metallic=0.0):
+def material(name, color, roughness=0.8, metallic=0.0, alpha=1.0):
     m = bpy.data.materials.new(name)
-    m.diffuse_color = (*color, 1.0)
+    m.diffuse_color = (*color, alpha)
     m.use_nodes = True
     p = m.node_tree.nodes.get("Principled BSDF")
     p.inputs["Base Color"].default_value = (*color, 1.0)
     p.inputs["Roughness"].default_value = roughness
     p.inputs["Metallic"].default_value = metallic
+    p.inputs["Alpha"].default_value = alpha
     return m
 
 def cube(name, loc, size, mat):
@@ -102,7 +103,7 @@ def build_house():
     wall = material("Warm plaster", (0.78, 0.75, 0.68))
     floor = material("Oak floor", (0.36, 0.23, 0.13), 0.65)
     ceiling = material("Ceiling paint", (0.88, 0.87, 0.82))
-    glass = material("Window glass", (0.18, 0.35, 0.46), 0.18)
+    glass = material("Window glass", (0.18, 0.35, 0.46), 0.18, alpha=0.15)
     trim = material("Window trim", (0.91, 0.90, 0.84))
     cabinet = material("Kitchen cabinetry", (0.30, 0.26, 0.21))
     stone = material("Countertop", (0.63, 0.61, 0.56), 0.3)
@@ -123,13 +124,13 @@ def build_house():
             cube(label + " sill", (x, y, 1.08), (2.2, 0.12, 0.10), trim)
             cube(label + " header", (x, y, 2.60), (2.2, 0.12, 0.10), trim)
 
-    # Central corridor; openings at its ends connect the rooms.
-    cube("West corridor partition north", (-1.05, 2.0, h/2), (t, 5.0, h), wall)
-    cube("West corridor partition south", (-1.05, -2.55, h/2), (t, 2.8, h), wall)
-    cube("East corridor partition north", (1.05, 2.0, h/2), (t, 5.0, h), wall)
-    cube("East corridor partition south", (1.05, -2.55, h/2), (t, 2.8, h), wall)
-    cube("Bedroom-office partition left", (3.45, 0.42, h/2), (4.8, t, h), wall)
-    cube("Bedroom-office partition right", (5.55, 0.42, h/2), (0.7, t, h), wall)
+    # Door-sized openings connect the central corridor to the rooms.
+    for x, side in [(-1.05, "West"), (1.05, "East")]:
+        cube(side + " partition north", (x, 2.5, h/2), (t, 4.0, h), wall)
+        cube(side + " partition south", (x, -2.5, h/2), (t, 4.0, h), wall)
+    # The east wing has a doorway between the bedroom and office.
+    cube("Bedroom office partition left", (2.6, 0.42, h/2), (3.1, t, h), wall)
+    cube("Bedroom office partition right", (5.5, 0.42, h/2), (0.7, t, h), wall)
 
     cube("Kitchen base units", (-4.75, 1.45, 0.48), (1.7, 3.8, 0.95), cabinet)
     cube("Kitchen worktop", (-4.75, 1.45, 1.02), (1.82, 3.9, 0.12), stone)
@@ -157,24 +158,17 @@ def main():
         ("Dining Table", (-3.1, -2.5, 0.1), 1.6),
         ("Metal Office Desk", (3.6, 2.5, 0.1), 1.6),
         ("Old Bed Frame", (3.5, -2.4, 0.1), 2.0),
+        ("Modern Arm Chair 01", (-4.0, -0.2, 0.1), 0.9),
+        ("Potted Plant 01", (4.8, 2.5, 0.1), 0.9),
         ("Tree Small 02", (-9.0, -8.0, 0.0), 4.0),
         ("Jacaranda Tree", (9.0, -8.5, 0.0), 4.5),
+        ("Covered Car", (0.0, -12.0, 0.0), 3.8),
     ]
     used = []
     for title, pos, width in wanted:
         asset_id, meta = find_asset(models, title)
         if asset_id and import_asset(asset_id, pos, width):
             used.append((asset_id, meta.get("name", title)))
-
-    # Temporary parked-car geometry; replace with a licensed vehicle asset when one is selected.
-    car = material("Car paint", (0.22, 0.28, 0.34), 0.28, 0.35)
-    tire = material("Tire rubber", (0.025, 0.025, 0.025))
-    cube("Parked car body", (0, -12.0, 0.48), (3.7, 1.7, 0.8), car)
-    for x in (-1.15, 1.15):
-        for y in (-12.7, -11.3):
-            bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.32, depth=0.18,
-                                                location=(x, y, 0.28), rotation=(math.pi/2, 0, 0))
-            bpy.context.object.data.materials.append(tire)
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="SELECT")
